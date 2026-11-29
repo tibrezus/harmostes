@@ -9,18 +9,22 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// The controller's dapr contract is ONE contract: the sidecar annotations
-// (observability.controllerSidecar) and the #613 startup-guard requirement
-// (HARMOSTES_DAPR_REQUIRED) must render together or not at all. Arming the
-// requirement without the sidecar boot-loops the controller forever — the
-// #613 guard treats a missing DAPR_HTTP_PORT as a misconfiguration and
-// self-heal-deletes the pod (hit live on harmostes-dev with 1.5.0: pod
-// deleted every ~30s, zero dispatches, because dev's values never set
-// controllerSidecar while the requirement rendered unconditionally).
+// The controller's dapr contract is ONE contract, and it is NOT optional
+// (#965): the controller publishes every trigger through its daprd sidecar
+// (localhost:3500), so the sidecar annotations and the #613 startup-guard
+// requirement (HARMOSTES_DAPR_REQUIRED) render together, ALWAYS. Each half
+// alone is a known incident:
+//   - requirement without sidecar → the guard self-heal-deletes the pod every
+//     ~30s, zero dispatches (harmostes-dev on 1.5.0);
+//   - sidecar-less controller without the guard → every publish hits
+//     "connection refused" SILENTLY, reviews never dispatch (prod
+//     2026-11-28: 28 attempts never started). The old default-false
+//     observability.controllerSidecar gate made this the prod posture.
 //
-// This probe renders the chart under helm for BOTH gate states and asserts
-// the pairing. Helm must be on PATH (CI installs the pinned version; locally
-// /tmp/helm or any v4.2.x).
+// This probe renders the chart under helm for the default values and with
+// the retired knob forced either way — neither can turn a half off. Helm
+// must be on PATH (CI installs the pinned version; locally /tmp/helm or any
+// v4.2.x).
 func TestControllerDaprRequiredMatchesSidecar(t *testing.T) {
 	helm, err := exec.LookPath("helm")
 	if err != nil {
@@ -94,17 +98,22 @@ func TestControllerDaprRequiredMatchesSidecar(t *testing.T) {
 			}
 		}
 		if hasEnabled != wantSidecar {
-			t.Fatalf("dapr.io/enabled = %v, want %v (gate: observability.controllerSidecar)", hasEnabled, wantSidecar)
+			t.Fatalf("dapr.io/enabled = %v, want %v", hasEnabled, wantSidecar)
 		}
 		if required != wantSidecar {
 			t.Fatalf("HARMOSTES_DAPR_REQUIRED = %v, want %v — the #613 requirement and the sidecar annotations are ONE contract; arming the requirement without the injection boot-loops the controller (dev 1.5.0 incident)", required, wantSidecar)
 		}
 	}
 
-	t.Run("default (sidecar off): no annotations, no requirement", func(t *testing.T) {
-		assertPairing(t, render(t, ""), false)
+	t.Run("default: annotations AND requirement", func(t *testing.T) {
+		assertPairing(t, render(t, ""), true)
 	})
-	t.Run("controllerSidecar=true: annotations AND requirement", func(t *testing.T) {
-		assertPairing(t, render(t, "observability.controllerSidecar=true"), true)
-	})
+	// The retired knob must not resurrect either incident shape: forcing it
+	// false cannot strip the annotations (that was the silent sidecar-less
+	// controller), and forcing it true is the same default render.
+	for _, set := range []string{"observability.controllerSidecar=false", "observability.controllerSidecar=true"} {
+		t.Run(set+": still annotations AND requirement", func(t *testing.T) {
+			assertPairing(t, render(t, set), true)
+		})
+	}
 }

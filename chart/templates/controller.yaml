@@ -18,7 +18,11 @@ spec:
       labels:
         app.kubernetes.io/name: harmostes
         app.kubernetes.io/component: controller
-      {{- if .Values.observability.controllerSidecar }}
+      # The sidecar is a hard dependency, not an observability option: the
+      # controller publishes EVERY trigger through localhost:3500 (#613). A
+      # controller admitted without it cannot publish — silently, every
+      # reconcile (prod 2026-11-28: 28 reviews never started, #965). Rendered
+      # unconditionally, exactly like the worker-pool and the UI.
       annotations:
         dapr.io/enabled: "true"
         dapr.io/app-id: harmostes-controller
@@ -29,7 +33,6 @@ spec:
         {{- if .Values.observability.otlpInsecure }}
         dapr.io/env: "OTEL_EXPORTER_OTLP_INSECURE=true"
         {{- end }}
-      {{- end }}
     spec:
       serviceAccountName: {{ .Values.controller.serviceAccount }}
       {{- if .Values.image.pullSecret }}
@@ -53,22 +56,19 @@ spec:
               value: {{ .Values.controller.attemptRetention | default "720h" | quote }}
             - name: HARMOSTES_WORKER_IMAGE
               value: {{ .Values.image.worker }}
-            # #613: arms the controller's dapr sidecar startup guard — ONLY
-            # when the sidecar itself is rendered. The requirement and the
-            # injection are ONE contract: #613's guard treats a missing
-            # DAPR_HTTP_PORT as a misconfiguration and self-heal-deletes the
-            # pod, so arming it while observability.controllerSidecar leaves
-            # the annotations unrendered boot-loops the controller forever
-            # (hit live on harmostes-dev with 1.5.0: pod deleted every ~30s,
-            # zero dispatches). Deployments that want the sidecar set
-            # observability.controllerSidecar: true — then BOTH render, and
-            # the guard protects the event system exactly as #613 designed.
-            # Deployments that don't get the pre-#613 behavior: no sidecar,
-            # no requirement, webhook + OTel SDK carry the controller.
-            {{- if .Values.observability.controllerSidecar }}
+            # #613/#965: arms the controller's dapr sidecar startup guard —
+            # the requirement and the injection are ONE contract, rendered
+            # together. The guard treats a missing DAPR_HTTP_PORT as a
+            # misconfiguration and self-heal-deletes the pod so the
+            # ReplicaSet re-runs admission (a container restart cannot).
+            # #965: the previous opt-in gate (observability.controllerSidecar,
+            # default false) left prod's controller booting WITHOUT the guard
+            # while its live Deployment still carried the annotations via SSA
+            # drift — a missed injection during a node boot storm then ran
+            # silently sidecar-less for 6h: every trigger publish hit
+            # "connection refused", no review dispatched.
             - name: HARMOSTES_DAPR_REQUIRED
               value: "true"
-            {{- end }}
             {{- if .Values.agentProfile }}
             # ADR-0011 amendment 2026-10-26 (phase 1a): the namespace's
             # AgentProfile — its compatibility statement gates dispatch.

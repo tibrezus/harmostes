@@ -338,12 +338,13 @@ observability:
   otlpEndpoint: signoz-otel-collector.signoz.svc.cluster.local:4317 # SigNoz OTLP collector (signoz namespace)
   otlpInsecure: true   # GetIsSecure() defaults to TLS; cluster-internal collector uses plain gRPC
   samplingRate: "0.5"  # Dapr tracing sample fraction (traces are rare; bump for debugging)
-  # Opt the controller Deployment into the forked daprd sidecar (decision #5).
-  # The controller app does not itself use Dapr building blocks: webhook triggers
-  # arrive via direct HTTP (:8082), and the controller's own telemetry goes through
-  # its OTel SDK, not daprd. Workers carry the daprd sidecar for pub/sub + tracing.
-  # Keep off by default; flip to true only if the controller needs daprd runtime metrics.
-  controllerSidecar: false
+  # controllerSidecar: REMOVED (#965). The controller publishes every trigger
+  # through its daprd sidecar (localhost:3500) — the sidecar is a hard
+  # dependency, not an observability option, and now renders unconditionally
+  # with its HARMOSTES_DAPR_REQUIRED guard, exactly like the worker-pool and
+  # the UI. The old default-false gate let a deployment run the controller
+  # sidecar-less yet still dialing :3500 (prod 2026-11-28: 28 reviews never
+  # dispatched). Setting the key is harmless and ignored.
 # ── Declarative workflow layer (ADR-0011) ────────────────────────────────────
 # WorkflowTemplates ship with the chart: the keys are the archetype registry
 # the UI discovers (grouping by templateRef), the values are the template

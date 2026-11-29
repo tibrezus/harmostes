@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.21](https://github.com/tibrezus/harmostes/compare/v1.11.20...v1.11.21) (2026-11-29)
+
+
+### Bug Fixes
+
+* **chart:** the controller's dapr sidecar is unconditional — the silent sidecar-less controller is dead ([#965](https://github.com/tibrezus/harmostes/issues/965)) ([#966](https://github.com/tibrezus/harmostes/issues/966)) ([89257f2](https://github.com/tibrezus/harmostes/commit/89257f21f2c4812c8c567aeb82333300a4165390))
+
 ## [1.11.20](https://github.com/tibrezus/harmostes/compare/v1.11.19...v1.11.20) (2026-11-21)
 
 

@@ -1,20 +1,24 @@
 {{- /*
-Namespace object render (#975). Default true — byte-identical for every
-existing deployment. Set namespaceCreate: false when the namespace's
-lifecycle is owned by something else (Flux ResourceSet, Kustomization,
-an operator): the rendered Namespace becomes part of the Helm release
-manifest, and helm's uninstall waits for EVERY manifest object to be
-deleted (StatusWatcherStrategy, bounded by spec.timeout). A namespace
-cannot terminate while the HelmRelease inside it exists, and the
-HelmRelease's finalizer only clears after the uninstall returns — the
-circular wait burns the full timeout on every teardown (harmostes#969,
-goroutine-dump + controlled A/B proven). An externally-owned namespace
-must not be in the release manifest at all.
+Namespace object render (#975/#969). `helm.sh/resource-policy: keep` is the
+load-bearing annotation, and it fixes BOTH teardown problems in one contract:
 
-The default is declared in values.yaml (namespaceCreate: true), so the
-plain key test honors an explicit false. `| default true` is NOT used:
-Helm treats false as empty, so the default filter would render the
-namespace even for an explicit false (the #402 r2 P3 class).
+1. UNINSTALL (#969): helm's uninstall filters manifests carrying
+   resource-policy: keep out of the delete list (helm v4 filterManifestsToKeep),
+   so the Namespace — whose termination depends on the HelmRelease finalizer it
+   contains — is never waited on. The circular wait that burned spec.timeout
+   is gone without needing helm-controller's uninstall.disableWait.
+
+2. UPGRADE PRUNE (#975 incident, live 2026-12-01): helm's upgrade performs
+   Update(originals, targets) and deletes originals.Difference(targets) —
+   resources that vanished from the new manifest. Dropping the Namespace from
+   the manifest (namespaceCreate: false) pruned the LIVE namespace on the dev
+   upgrade, cascading every object inside it. The prune path reads the LIVE
+   object's annotations, so a namespace already carrying resource-policy: keep
+   is skipped. The annotation, not the gate, is the invariant.
+
+namespaceCreate still declares who renders the Namespace (default true,
+byte-identical; false when another controller owns the lifecycle), but it is
+only safe under the keep annotation — which this template always emits.
 */}}
 {{- if .Values.namespaceCreate }}
 apiVersion: v1
@@ -24,4 +28,6 @@ metadata:
   labels:
     app.kubernetes.io/name: harmostes
     app.kubernetes.io/instance: {{ .Release.Name }}
+  annotations:
+    helm.sh/resource-policy: keep
 {{- end }}

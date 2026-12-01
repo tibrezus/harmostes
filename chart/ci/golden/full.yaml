@@ -7,6 +7,8 @@ metadata:
   labels:
     app.kubernetes.io/name: harmostes
     app.kubernetes.io/instance: harmostes
+  annotations:
+    helm.sh/resource-policy: keep
 
 ---
 # Source: harmostes/templates/rbac.yaml

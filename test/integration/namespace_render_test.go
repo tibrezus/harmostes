@@ -2,20 +2,26 @@
 
 package integration
 
-// Namespace render gate (#975). The chart renders its own Namespace, which
-// lands in the Helm release MANIFEST. helm's uninstall waits for every
-// manifest object to be deleted (StatusWatcherStrategy, bounded by
-// spec.timeout) — a namespace that cannot terminate until the HelmRelease
-// inside it is gone, whose finalizer only clears after the uninstall
-// returns, is a CIRCULAR WAIT burning the full timeout on every teardown
-// (harmostes#969: goroutine dump + controlled A/B, 10m01s vs seconds).
-// Deployments whose namespace is owned elsewhere (Flux ResourceSet,
-// Kustomization, operator) must therefore render WITHOUT the namespace
-// object; deployments that own it keep the default.
+// Namespace render gate + keep policy (#975/#969). The rendered Namespace
+// lands in the Helm release MANIFEST, and helm treats it two ways:
 //
-// The gate is a values knob: namespaceCreate (declared true in values.yaml).
-// This tier pins all three render paths AND the object-set delta — the gate
-// must remove exactly the Namespace and nothing else.
+//  1. UNINSTALL: helm waits for every manifest object (StatusWatcherStrategy,
+//     spec.timeout-bounded). A namespace that cannot terminate until the
+//     HelmRelease inside it is gone — whose finalizer only clears after the
+//     uninstall returns — is a CIRCULAR WAIT burning the full timeout on every
+//     teardown (harmostes#969: goroutine dump + controlled A/B, 10m01s vs 16s).
+//     helm v4's filterManifestsToKeep excludes resource-policy: keep manifests
+//     from the delete/wait list — the annotation breaks the circle.
+//
+//  2. UPGRADE PRUNE: helm's upgrade runs Update(originals, targets) and deletes
+//     originals.Difference(targets). Removing the Namespace from the new
+//     manifest prunes the LIVE namespace — the dev incident 2026-12-01, every
+//     object inside the namespace cascaded. The prune path reads the LIVE
+//     object's annotations and skips keep-policy resources, so the annotation
+//     protects the transition.
+//
+// The annotation is the invariant; namespaceCreate (declared true in
+// values.yaml) only declares who renders the object. This tier pins both.
 
 import (
 	"os"
@@ -85,6 +91,23 @@ func docName(t *testing.T, obj map[string]interface{}) string {
 	}
 	name, _ := md["name"].(string)
 	return name
+}
+
+func docAnnotations(t *testing.T, obj map[string]interface{}) map[string]string {
+	t.Helper()
+	md, ok := obj["metadata"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("doc without metadata: %v", obj)
+	}
+	out := map[string]string{}
+	if ann, ok := md["annotations"].(map[string]interface{}); ok {
+		for k, v := range ann {
+			if sv, ok := v.(string); ok {
+				out[k] = sv
+			}
+		}
+	}
+	return out
 }
 
 func kindCensus(t *testing.T, render string) map[string]int {
@@ -180,5 +203,29 @@ func TestNamespaceCreateDefaultIsDeclaredTrue(t *testing.T) {
 	}
 	if !strings.Contains(code, "if .Values.namespaceCreate") {
 		t.Fatalf("namespace template must test .Values.namespaceCreate (the declared key)")
+	}
+}
+
+// The keep policy is the load-bearing invariant, and it is UNCONDITIONAL:
+// the namespace object must carry helm.sh/resource-policy: keep on every
+// path where it renders (default and explicit true). Without it, an upgrade
+// that drops the namespace from the manifest prunes the live namespace
+// (originals.Difference(targets) — the dev incident) and an uninstall waits
+// on it forever (the circular wait).
+func TestNamespaceCarriesHelmKeepPolicy(t *testing.T) {
+	for _, extra := range [][]string{nil, {"--set", "namespaceCreate=true"}} {
+		docs := namespaceDocs(t, renderNS(t, extra...))
+		if len(docs) != 1 {
+			t.Fatalf("render with %v: want exactly 1 Namespace, got %d", extra, len(docs))
+		}
+		ann := docAnnotations(t, docs[0])
+		if got := ann["helm.sh/resource-policy"]; got != "keep" {
+			t.Fatalf("Namespace must carry helm.sh/resource-policy: keep (got %q) — without it upgrade prune deletes the live namespace and uninstall waits on it", got)
+		}
+	}
+
+	// The gate-off render must NOT emit the Namespace; nothing to annotate.
+	if got := namespaceDocs(t, renderNS(t, "--set", "namespaceCreate=false")); len(got) != 0 {
+		t.Fatalf("namespaceCreate=false: the Namespace must not be in the manifest, got %d", len(got))
 	}
 }

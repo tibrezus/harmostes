@@ -2,6 +2,19 @@
 # Workflow CRs (see examples/).
 namespace: harmostes
 
+# namespaceCreate: render the Namespace object (chart/templates/namespace.yaml).
+# Default true keeps every existing deployment byte-identical. Set FALSE when
+# the namespace's lifecycle is owned elsewhere (Flux ResourceSet/Kustomization/
+# operator) — critical because the rendered Namespace lands in the Helm
+# release manifest, and helm's uninstall waits for every manifest object to
+# be deleted (StatusWatcherStrategy, bounded by spec.timeout). A namespace
+# that cannot terminate until the HelmRelease inside it is gone — while the
+# HelmRelease's finalizer only clears after the uninstall returns — is a
+# circular wait that burns the full timeout on every teardown (harmostes#969,
+# proven by goroutine dump + controlled A/B). Externally-owned namespaces
+# must therefore never appear in the release manifest (#975).
+namespaceCreate: true
+
 image:
   controller: ghcr.io/tibrezus/harmostes-controller:0.6.0   # Phase 0: requires --daprd-image/--otlp-insecure flags (≥0.6.0)
   worker: ghcr.io/tibrezus/harmostes-worker:0.4.2

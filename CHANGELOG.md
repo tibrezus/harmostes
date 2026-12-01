@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.22](https://github.com/tibrezus/harmostes/compare/v1.11.21...v1.11.22) (2026-12-01)
+
+
+### Bug Fixes
+
+* **chart:** gate the Namespace object — externally-owned namespaces must not be in the release manifest ([#978](https://github.com/tibrezus/harmostes/issues/978)) ([f62cd94](https://github.com/tibrezus/harmostes/commit/f62cd94e5b906d2b3ebb6184771351610d93b825))
+
 ## [1.11.21](https://github.com/tibrezus/harmostes/compare/v1.11.20...v1.11.21) (2026-11-29)
 
 

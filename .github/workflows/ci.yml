@@ -222,6 +222,15 @@ jobs:
         run: |
           echo "KUBEBUILDER_ASSETS=$(go run sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.19 use 1.31.0 --bin-dir /tmp/envtest-bins | tail -1 | sed 's/^Path: //')" >> "$GITHUB_ENV"
 
+      # The render-assertion tests in this tier (fork payload posture, namespace
+      # manifest gate) invoke helm; without it they t.Skip() silently — a dead
+      # gate that looks green. The same pinned helm as the chart job (#368-8:
+      # the golden is byte-sensitive to the version).
+      - name: Set up Helm
+        uses: azure/setup-helm@v5
+        with:
+          version: v4.2.4
+
       - name: Integration tests (real API server · race)
         run: go test -race -tags=integration ./test/integration/...
 
@@ -336,6 +345,31 @@ jobs:
 
       - name: helm lint
         run: helm lint chart/
+
+      # Namespace manifest-membership gate (#975): the chart renders its own
+      # Namespace, which lands in the Helm release MANIFEST. helm's uninstall
+      # waits for EVERY manifest object (StatusWatcherStrategy, spec.timeout-
+      # bounded); a namespace that cannot terminate until the HelmRelease inside
+      # it is gone is a circular wait burning the timeout on every teardown
+      # (#969). Deployments with an externally-owned namespace set
+      # namespaceCreate=false. All three paths are pinned here — the integration
+      # tier's namespace_render_test asserts the object-set delta; this probe
+      # asserts the manifest membership.
+      - name: helm template (namespaceCreate manifest gate)
+        run: |
+          set -e
+          for case in "default:1" "false:0" "true:1"; do
+            if [ "$case" = default ]; then
+              args=""
+            else
+              args="--set namespaceCreate=$(echo "$case" | cut -d: -f1)"
+            fi
+            want=$(echo "$case" | cut -d: -f2)
+            got=$(helm template harmostes chart/ -f chart/ci/golden-values.yaml \
+              --set namespace=harmostes $args | grep -c '^kind: Namespace' || true)
+            [ "$got" = "$want" ] || { echo "namespaceCreate $case: want $want Namespace docs in the manifest, got $got"; exit 1; }
+          done
+          echo "namespaceCreate: manifest membership correct on all three paths"
 
       # Render smoke test — catches template/Go-template syntax errors and
       # references to undefined values before they reach a cluster. Renders

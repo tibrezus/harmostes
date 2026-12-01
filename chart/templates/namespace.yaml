@@ -1,3 +1,22 @@
+{{- /*
+Namespace object render (#975). Default true — byte-identical for every
+existing deployment. Set namespaceCreate: false when the namespace's
+lifecycle is owned by something else (Flux ResourceSet, Kustomization,
+an operator): the rendered Namespace becomes part of the Helm release
+manifest, and helm's uninstall waits for EVERY manifest object to be
+deleted (StatusWatcherStrategy, bounded by spec.timeout). A namespace
+cannot terminate while the HelmRelease inside it exists, and the
+HelmRelease's finalizer only clears after the uninstall returns — the
+circular wait burns the full timeout on every teardown (harmostes#969,
+goroutine-dump + controlled A/B proven). An externally-owned namespace
+must not be in the release manifest at all.
+
+The default is declared in values.yaml (namespaceCreate: true), so the
+plain key test honors an explicit false. `| default true` is NOT used:
+Helm treats false as empty, so the default filter would render the
+namespace even for an explicit false (the #402 r2 P3 class).
+*/}}
+{{- if .Values.namespaceCreate }}
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -5,3 +24,4 @@ metadata:
   labels:
     app.kubernetes.io/name: harmostes
     app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}

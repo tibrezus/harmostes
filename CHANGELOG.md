@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.23](https://github.com/tibrezus/harmostes/compare/v1.11.22...v1.11.23) (2026-12-01)
+
+
+### Bug Fixes
+
+* **chart:** Namespace carries helm.sh/resource-policy keep — the annotation is the teardown invariant (Refs [#975](https://github.com/tibrezus/harmostes/issues/975), [#969](https://github.com/tibrezus/harmostes/issues/969)) ([#984](https://github.com/tibrezus/harmostes/issues/984)) ([e9f1c94](https://github.com/tibrezus/harmostes/commit/e9f1c947b4304c64e0bd459028bcefadf0f3ae88))
+
 ## [1.11.22](https://github.com/tibrezus/harmostes/compare/v1.11.21...v1.11.22) (2026-12-01)
 
 

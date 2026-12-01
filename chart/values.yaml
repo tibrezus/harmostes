@@ -3,16 +3,17 @@
 namespace: harmostes
 
 # namespaceCreate: render the Namespace object (chart/templates/namespace.yaml).
-# Default true keeps every existing deployment byte-identical. Set FALSE when
-# the namespace's lifecycle is owned elsewhere (Flux ResourceSet/Kustomization/
-# operator) — critical because the rendered Namespace lands in the Helm
-# release manifest, and helm's uninstall waits for every manifest object to
-# be deleted (StatusWatcherStrategy, bounded by spec.timeout). A namespace
-# that cannot terminate until the HelmRelease inside it is gone — while the
-# HelmRelease's finalizer only clears after the uninstall returns — is a
-# circular wait that burns the full timeout on every teardown (harmostes#969,
-# proven by goroutine dump + controlled A/B). Externally-owned namespaces
-# must therefore never appear in the release manifest (#975).
+# Default true. Set FALSE when the namespace's lifecycle is owned elsewhere
+# (Flux ResourceSet/Kustomization/operator). Both directions are safe ONLY
+# because the rendered Namespace carries `helm.sh/resource-policy: keep`:
+#  - uninstall skips keep-policy manifests, so the namespace is never waited
+#    on (the #969 circular wait that burned spec.timeout);
+#  - upgrade's Update(originals, targets) prunes objects missing from the new
+#    manifest, but the prune reads the LIVE object's annotations and skips
+#    keep-policy resources. Without the annotation, flipping this knob to false
+#    on a chart-owned namespace PRUNED the live namespace and cascaded every
+#    object inside it (dev incident 2026-12-01, #975).
+# The annotation is the invariant; the knob only declares who renders.
 namespaceCreate: true
 
 image:

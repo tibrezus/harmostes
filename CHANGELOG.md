@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.24](https://github.com/tibrezus/harmostes/compare/v1.11.23...v1.11.24) (2026-12-02)
+
+
+### Bug Fixes
+
+* **ci:** the namespace probe pins the keep annotation, not just membership (Refs [#975](https://github.com/tibrezus/harmostes/issues/975)) ([#989](https://github.com/tibrezus/harmostes/issues/989)) ([1b3a5e1](https://github.com/tibrezus/harmostes/commit/1b3a5e1c11bd513ea188dea9f1d2e6965cdcb71b))
+
 ## [1.11.23](https://github.com/tibrezus/harmostes/compare/v1.11.22...v1.11.23) (2026-12-01)
 
 

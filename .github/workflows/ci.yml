@@ -369,7 +369,17 @@ jobs:
               --set namespace=harmostes $args | grep -c '^kind: Namespace' || true)
             [ "$got" = "$want" ] || { echo "namespaceCreate $case: want $want Namespace docs in the manifest, got $got"; exit 1; }
           done
-          echo "namespaceCreate: manifest membership correct on all three paths"
+          # The keep annotation is the TEARDOWN invariant (#975/#969): helm's
+          # uninstall filters keep-policy manifests out of the delete/wait list,
+          # and helm's upgrade prune skips live keep-policy objects
+          # (originals.Difference(targets) would otherwise delete the namespace).
+          # Every rendering path that emits the Namespace must carry it.
+          for set in "" "--set namespaceCreate=true"; do
+            render=$(helm template harmostes chart/ -f chart/ci/golden-values.yaml --set namespace=harmostes $set)
+            n=$(echo "$render" | grep -c 'helm.sh/resource-policy: keep' || true)
+            [ "$n" -ge 1 ] || { echo "namespace keep policy missing under values [$set] — helm would prune/wait on the namespace"; exit 1; }
+          done
+          echo "namespaceCreate: keep policy present wherever the Namespace renders"
 
       # Render smoke test — catches template/Go-template syntax errors and
       # references to undefined values before they reach a cluster. Renders

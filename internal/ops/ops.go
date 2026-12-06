@@ -548,14 +548,14 @@ func retryPatch(ctx context.Context, c client.Client, ns, name string, mutate fu
 // ConnectionProfileSummary is one external-system profile as the surfaces
 // show it. Secrets appear only as ref NAMES — values live in the store.
 type ConnectionProfileSummary struct {
-	Name           string `json:"name"`
-	HostFamily     string `json:"hostFamily,omitempty"`
-	APIBaseURL     string `json:"apiBaseUrl,omitempty"`
-	WebBaseURL     string `json:"webBaseUrl,omitempty"`
-	AuthTransport  string `json:"authTransport,omitempty"`
-	WebhookVerify  string `json:"webhookVerify,omitempty"`
-	WebhookSecret  string `json:"webhookSecret,omitempty"` // secret NAME, never contents
-	Age            string `json:"age"`
+	Name          string `json:"name"`
+	HostFamily    string `json:"hostFamily,omitempty"`
+	APIBaseURL    string `json:"apiBaseUrl,omitempty"`
+	WebBaseURL    string `json:"webBaseUrl,omitempty"`
+	AuthTransport string `json:"authTransport,omitempty"`
+	WebhookVerify string `json:"webhookVerify,omitempty"`
+	WebhookSecret string `json:"webhookSecret,omitempty"` // secret NAME, never contents
+	Age           string `json:"age"`
 }
 
 // AgentProfileSummary is one agent environment as the surfaces show it.

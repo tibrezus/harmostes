@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"github.com/tibrezus/harmostes/internal/k8s"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -332,7 +333,7 @@ func TestFormatLogs_Empty(t *testing.T) {
 
 func TestPodExitCode_NotTerminated(t *testing.T) {
 	pod := makePod("p", "j", corev1.PodRunning)
-	if code := podExitCode(*pod); code != nil {
+	if code := k8s.PodExitCode(pod); code != nil {
 		t.Errorf("podExitCode = %v, want nil for running pod", *code)
 	}
 }

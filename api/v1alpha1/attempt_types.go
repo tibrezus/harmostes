@@ -360,6 +360,14 @@ func RunTerminalPhase(phase string) bool {
 	return phase == "succeeded" || phase == "failed"
 }
 
+// AttemptTerminalPhase reports whether an attempt phase is terminal — the
+// attempt will not reconcile further without a new trigger/objective.
+// Single-sourced beside RunTerminalPhase so every waiter (controller,
+// ops core behind the CLI/MCP, UI) agrees on "ended".
+func AttemptTerminalPhase(phase string) bool {
+	return phase == AttemptPhaseValidated || phase == AttemptPhaseSuperseded || phase == AttemptPhaseFailed
+}
+
 // TotalRuns is runs ever executed on this attempt: the live tail plus every
 // compacted-away record (#289).
 func (s *AttemptStatus) TotalRuns() int {

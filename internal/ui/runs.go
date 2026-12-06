@@ -3,6 +3,7 @@ package ui
 import (
 	"bytes"
 	"fmt"
+	"github.com/tibrezus/harmostes/internal/k8s"
 	"net/http"
 	"strings"
 	"time"
@@ -110,7 +111,7 @@ func (s *Server) handleRunLogs(w http.ResponseWriter, r *http.Request) {
 
 	data.PodName = pod.Name
 	data.PodPhase = string(pod.Status.Phase)
-	if code := podExitCode(*pod); code != nil {
+	if code := k8s.PodExitCode(pod); code != nil {
 		data.ExitNote = fmt.Sprintf("exit %d", *code)
 	}
 	data.Duration = podDuration(*pod)
@@ -120,7 +121,7 @@ func (s *Server) handleRunLogs(w http.ResponseWriter, r *http.Request) {
 		s.renderFragment(w, frag, data)
 		return
 	}
-	logs, err := s.logFetch(r.Context(), s.namespace, pod.Name, resolveContainer(pod))
+	logs, err := s.logFetch(r.Context(), s.namespace, pod.Name, k8s.ResolveContainer(pod))
 	if err != nil {
 		s.logger.Error("fetch run logs", "pod", pod.Name, "err", err)
 		data.LogsError = "Failed to fetch logs: " + err.Error()
@@ -157,25 +158,6 @@ func (s *Server) listAttemptPods(r *http.Request, attemptName string) ([]corev1.
 		return nil, fmt.Errorf("list pods for attempt %s: %w", attemptName, err)
 	}
 	return podList.Items, nil
-}
-
-// resolveContainer picks the worker container to stream: the attempt Job
-// names it "run"; legacy pool pods named it "worker". Falls back to the
-// first container so a future rename degrades to best-effort, not failure.
-func resolveContainer(pod *corev1.Pod) string {
-	names := make(map[string]bool, len(pod.Spec.Containers))
-	for _, c := range pod.Spec.Containers {
-		names[c.Name] = true
-	}
-	for _, want := range []string{"run", "worker"} {
-		if names[want] {
-			return want
-		}
-	}
-	if len(pod.Spec.Containers) > 0 {
-		return pod.Spec.Containers[0].Name
-	}
-	return "run"
 }
 
 // renderFragment executes a page template standalone (no layout wrapper).
@@ -254,26 +236,6 @@ func redirectAttempts(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 // Pod helpers (shared by the logs fragment)
 // ---------------------------------------------------------------------------
-
-// podExitCode extracts the worker container's exit code from the pod's
-// container statuses. Returns nil if the container hasn't terminated yet.
-func podExitCode(pod corev1.Pod) *int32 {
-	want := resolveContainer(&pod)
-	for _, cs := range pod.Status.ContainerStatuses {
-		if cs.Name != want {
-			continue
-		}
-		if cs.LastTerminationState.Terminated != nil {
-			code := cs.LastTerminationState.Terminated.ExitCode
-			return &code
-		}
-		if cs.State.Terminated != nil {
-			code := cs.State.Terminated.ExitCode
-			return &code
-		}
-	}
-	return nil
-}
 
 // formatLogs transforms raw slog JSON log lines into a readable format:
 // "LEVEL  msg  key=val  key=val"

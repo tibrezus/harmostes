@@ -7,6 +7,7 @@ vendor/
 !internal/ui/static/vendor/code-island/
 !internal/ui/static/vendor/code-island/*
 /harmostes-controller
+/harmostes
 /harmostes-ui
 web/node_modules/
 web/dist/

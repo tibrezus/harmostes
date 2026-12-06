@@ -20,6 +20,7 @@ all: test build
 ## build: compile the CLI parity binary (the agent primitive, standalone).
 build:
 	$(GO) build -o $(BIN_DIR)/harmostes-agent ./cmd/harmostes-agent
+	$(GO) build -o $(BIN_DIR)/harmostes ./cmd/harmostes
 
 ## test: every tier. Tiers degrade independently (#338 r24 D3): test-go needs
 ## only the Go toolchain; test-extensions adds Node ≥ 22.5 + npm + python3

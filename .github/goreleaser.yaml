@@ -64,6 +64,22 @@ builds:
       - -X github.com/tibrezus/harmostes/version.GitCommit={{.ShortCommit}}
       - -X github.com/tibrezus/harmostes/version.BuildTime={{.CommitDate}}
 
+  # The operator/agent CLI is a LAPTOP tool: multi-OS, multi-arch (the
+  # cluster builds above stay linux/amd64 — they run as cluster workloads).
+  # Ships in every release archive; install: download, untar, PATH.
+  - id: cli
+    main: ./cmd/harmostes
+    binary: harmostes
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w
+      - -X github.com/tibrezus/harmostes/version.Version={{.Version}}
+      - -X github.com/tibrezus/harmostes/version.GitCommit={{.ShortCommit}}
+      - -X github.com/tibrezus/harmostes/version.BuildTime={{.CommitDate}}
+
 archives:
   - id: harmostes
     formats: [tar.gz]

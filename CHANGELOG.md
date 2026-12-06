@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.25](https://github.com/tibrezus/harmostes/compare/v1.11.24...v1.11.25) (2026-12-06)
+
+
+### Features
+
+* harmostes suite — ops core, CLI, MCP over one implementation ([#996](https://github.com/tibrezus/harmostes/issues/996)) ([#997](https://github.com/tibrezus/harmostes/issues/997)) ([5ee42fe](https://github.com/tibrezus/harmostes/commit/5ee42fef9d59b3a6ce56c8d86fbbe661f6be1292))
+
 ## [1.11.24](https://github.com/tibrezus/harmostes/compare/v1.11.23...v1.11.24) (2026-12-02)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.26](https://github.com/tibrezus/harmostes/compare/v1.11.25...v1.11.26) (2026-12-06)
+
+
+### Bug Fixes
+
+* **release:** split archives per audience — OSS multiple-binaries error ([#999](https://github.com/tibrezus/harmostes/issues/999)) ([ef3d89c](https://github.com/tibrezus/harmostes/commit/ef3d89c871beb08fbb564b786932daf1b1fc9fa2))
+
 ## [1.11.25](https://github.com/tibrezus/harmostes/compare/v1.11.24...v1.11.25) (2026-12-06)
 
 

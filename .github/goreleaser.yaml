@@ -80,10 +80,23 @@ builds:
       - -X github.com/tibrezus/harmostes/version.GitCommit={{.ShortCommit}}
       - -X github.com/tibrezus/harmostes/version.BuildTime={{.CommitDate}}
 
+# Two archives, one per audience (GoReleaser OSS forbids one archive over
+# multiple builds): the CLI laptop tarball (multi-OS) keeps the plain
+# harmostes_<ver>_<os>_<arch> name — the documented install one-liner —
+# and the cluster tarball (linux/amd64 binaries) moves to
+# harmostes-cluster_<ver>_<os>_<arch>.
 archives:
-  - id: harmostes
+  - id: cli
+    builds: [cli]
     formats: [tar.gz]
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+
+  - id: cluster
+    builds: [controller, worker, agent, ui]
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}-cluster_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - README.md
       - ARCHITECTURE.md

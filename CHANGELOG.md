@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.27](https://github.com/tibrezus/harmostes/compare/v1.11.26...v1.11.27) (2026-12-06)
+
+
+### Features
+
+* **surface:** CLI and MCP generate from the surface registry ([#996](https://github.com/tibrezus/harmostes/issues/996)) ([#1002](https://github.com/tibrezus/harmostes/issues/1002)) ([dc172f8](https://github.com/tibrezus/harmostes/commit/dc172f806f1ab703118a8a79651322b7a0b843ad))
+
 ## [1.11.26](https://github.com/tibrezus/harmostes/compare/v1.11.25...v1.11.26) (2026-12-06)
 
 

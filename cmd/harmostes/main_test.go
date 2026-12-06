@@ -75,14 +75,44 @@ func runCLI(t *testing.T, args ...string) (int, string, string) {
 }
 
 func TestUsageAndVersion(t *testing.T) {
-	if code, _, err := runCLI(t); code != 2 || !strings.Contains(err, "Commands:") {
-		t.Errorf("bare invocation: code=%d err=%q", code, err)
+	code, _, err := runCLI(t)
+	if code != 2 || !strings.Contains(err, "Commands (generated from the surface registry)") {
+		t.Fatalf("bare invocation: code=%d err=%q", code, err)
+	}
+	// the help text IS the registry: every noun renders with its verbs
+	for _, n := range ops.Nouns() {
+		if !strings.Contains(err, n+" ") {
+			t.Errorf("help missing registry noun %q", n)
+		}
 	}
 	if code, out, _ := runCLI(t, "version"); code != 0 || !strings.Contains(out, "harmostes") {
 		t.Errorf("version: code=%d out=%q", code, out)
 	}
-	if code, _, err := runCLI(t, "bogus"); code != 2 || !strings.Contains(err, "unknown command") {
+	// unknown command suggests the registry nouns
+	code, _, err = runCLI(t, "bogus")
+	if code != 2 || !strings.Contains(err, "registry has:") {
 		t.Errorf("unknown: code=%d err=%q", code, err)
+	}
+	for _, n := range ops.Nouns() {
+		if !strings.Contains(err, n) {
+			t.Errorf("unknown-command error should list registry noun %q", n)
+		}
+	}
+	// unknown verb suggests the noun's registry verbs
+	code, _, err = runCLI(t, "workflow", "explode")
+	if code != 2 || !strings.Contains(err, "registry: list|get|trigger") {
+		t.Errorf("unknown verb: code=%d err=%q", code, err)
+	}
+}
+
+// TestRegistryDrivesDispatch: every registry noun accepts its verbs and
+// rejects others — dispatch coverage IS the registry (hand in hand).
+func TestRegistryDrivesDispatch(t *testing.T) {
+	for _, noun := range ops.Nouns() {
+		code, _, _ := runCLI(t, noun, "list", "-o", "json")
+		if code != 0 {
+			t.Errorf("%s list must work against the fake core (code=%d)", noun, code)
+		}
 	}
 }
 

@@ -1,14 +1,17 @@
 package main
 
 // The MCP surface: the ops core served as MCP tools over stdio (issue
-// #996, ADR-0024). Every tool is a thin pass-through to an ops method —
-// no re-implementation, so the CLI and MCP answers cannot drift. Hosts
-// (pi, …) configure it as a stdio server:
+// #996, ADR-0025). Tool REGISTRATION is generated from the surface
+// registry — one tool per Capability, description from the table. The
+// typed handlers below are semantics (In/Out structs), not structure:
+// the handler map must cover every registry capability, and a missing
+// entry fails loudly at registration (the conformance test pins it
+// earlier). Hosts (pi, …) configure it as a stdio server:
 //
 //	pi mcp add harmostes -- harmostes mcp -n harmostes
 //
 // The server sees what the invoking user's kubeconfig sees; scoping is
-// kubeconfig scoping. No in-cluster identity, no decision values.
+// kubeconfig scoping.
 
 import (
 	"context"
@@ -29,10 +32,12 @@ client disconnects. Configure it in an MCP host, e.g.:
 
   pi mcp add harmostes -- harmostes mcp -n harmostes
 
-tools:
+tools (generated from the surface registry — see the CLI Reference):
   workflow_list / workflow_get / workflow_trigger
   attempt_list / attempt_get / attempt_logs / attempt_wait
-  template_list
+  template_list / template_get
+  connectionprofile_list / connectionprofile_get
+  agentprofile_list / agentprofile_get
 
 flags: -n/--namespace, --context, --kubeconfig`
 
@@ -99,69 +104,129 @@ func runMCP(ctx context.Context, core *ops.Core, version string, t mcp.Transport
 	return serverFor(core, version).Run(ctx, t)
 }
 
-// serverFor registers every tool on a fresh server.
+// serverFor registers every tool on a fresh server — GENERATING the
+// registrations from the surface registry (ADR-0025). The handler map
+// must cover every capability; a missing entry fails loudly here (the
+// conformance test pins coverage before this can ever run).
 func serverFor(core *ops.Core, version string) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "harmostes", Version: version}, nil)
-
-	add(server, "workflow_list",
-		"list Workflow instances (what runs) — name, template, mode, gate, trigger-pending",
-		func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) ([]ops.WorkflowSummary, error) {
-			return core.ListWorkflows(ctx)
-		})
-
-	add(server, "workflow_get",
-		"one Workflow's status — gate, message, triggerPending, last processed revision",
-		func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (*ops.WorkflowSummary, error) {
-			return core.GetWorkflow(ctx, in.Name)
-		})
-
-	add(server, "workflow_trigger",
-		"arm a manual trigger on a Workflow (the controller consumes the revision annotation and starts a run)",
-		func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (triggerOut, error) {
-			rev, err := core.TriggerWorkflow(ctx, in.Name)
-			if err != nil {
-				return triggerOut{}, err
-			}
-			return triggerOut{Workflow: in.Name, Revision: rev, TriggerPending: true}, nil
-		})
-
-	add(server, "attempt_list",
-		"list Attempts (the canonical history, ADR-0005) — phase, objective, total runs, newest first",
-		func(ctx context.Context, req *mcp.CallToolRequest, in attemptListIn) ([]ops.AttemptSummary, error) {
-			return core.ListAttempts(ctx, in.Workflow)
-		})
-
-	add(server, "attempt_get",
-		"one Attempt in full — recorded runs, node-result envelopes (the CR ledger tail), evidence count",
-		func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (*ops.AttemptDetail, error) {
-			return core.GetAttempt(ctx, in.Name)
-		})
-
-	add(server, "attempt_logs",
-		"a run's log tail — recycled pods return podGone=true with a pointer to the session store",
-		func(ctx context.Context, req *mcp.CallToolRequest, in attemptLogsIn) (*ops.LogResult, error) {
-			tail := in.Tail
-			if tail == 0 && !hasJSONKey(req, "tail") {
-				tail = 200
-			}
-			return core.AttemptLogs(ctx, in.Attempt, in.Run, tail)
-		})
-
-	add(server, "attempt_wait",
-		"block until an Attempt is terminal (validated|superseded|failed) — returns the final detail",
-		func(ctx context.Context, req *mcp.CallToolRequest, in attemptWaitIn) (*ops.AttemptDetail, error) {
-			return core.WaitAttempt(ctx, in.Name,
-				secondsOrDefault(in.TimeoutSeconds, ops.DefaultWaitTimeout),
-				secondsOrDefault(in.PollSeconds, ops.DefaultWaitPoll))
-		})
-
-	add(server, "template_list",
-		"list WorkflowTemplates (what can run) — description, prepare/agent/deploy identity",
-		func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) ([]ops.TemplateSummary, error) {
-			return core.ListTemplates(ctx)
-		})
-
+	handlers := mcpHandlers(core)
+	for _, c := range ops.Capabilities() {
+		h, ok := handlers[c.MCPTool()]
+		if !ok {
+			panic("mcp: registry capability " + c.MCPTool() + " has no handler — implementations go hand in hand with the registry")
+		}
+		h(server)
+	}
 	return server
+}
+
+// mcpHandlers returns one registrar per registry capability, keyed by
+// MCPTool name. Each binds the hand-written typed handler.
+func mcpHandlers(core *ops.Core) map[string]func(*mcp.Server) {
+	return map[string]func(*mcp.Server){
+		"workflow_list": func(server *mcp.Server) {
+			add(server, "workflow_list",
+				"list Workflow instances (what runs) — name, template, mode, gate, trigger-pending",
+				func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) ([]ops.WorkflowSummary, error) {
+					return core.ListWorkflows(ctx)
+				})
+		},
+		"workflow_get": func(server *mcp.Server) {
+			add(server, "workflow_get",
+				"one Workflow's status — gate, message, triggerPending, last processed revision",
+				func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (*ops.WorkflowSummary, error) {
+					return core.GetWorkflow(ctx, in.Name)
+				})
+		},
+		"workflow_trigger": func(server *mcp.Server) {
+			add(server, "workflow_trigger",
+				"arm a manual trigger on a Workflow (the controller consumes the revision annotation and starts a run)",
+				func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (triggerOut, error) {
+					rev, err := core.TriggerWorkflow(ctx, in.Name)
+					if err != nil {
+						return triggerOut{}, err
+					}
+					return triggerOut{Workflow: in.Name, Revision: rev, TriggerPending: true}, nil
+				})
+		},
+		"attempt_list": func(server *mcp.Server) {
+			add(server, "attempt_list",
+				"list Attempts (the canonical history, ADR-0005) — phase, objective, total runs, newest first",
+				func(ctx context.Context, req *mcp.CallToolRequest, in attemptListIn) ([]ops.AttemptSummary, error) {
+					return core.ListAttempts(ctx, in.Workflow)
+				})
+		},
+		"attempt_get": func(server *mcp.Server) {
+			add(server, "attempt_get",
+				"one Attempt in full — recorded runs, node-result envelopes (the CR ledger tail), evidence count",
+				func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (*ops.AttemptDetail, error) {
+					return core.GetAttempt(ctx, in.Name)
+				})
+		},
+		"attempt_logs": func(server *mcp.Server) {
+			add(server, "attempt_logs",
+				"a run's log tail — recycled pods return podGone=true with a pointer to the session store",
+				func(ctx context.Context, req *mcp.CallToolRequest, in attemptLogsIn) (*ops.LogResult, error) {
+					tail := in.Tail
+					if tail == 0 && !hasJSONKey(req, "tail") {
+						tail = 200
+					}
+					return core.AttemptLogs(ctx, in.Attempt, in.Run, tail)
+				})
+		},
+		"attempt_wait": func(server *mcp.Server) {
+			add(server, "attempt_wait",
+				"block until an Attempt is terminal (validated|superseded|failed) — returns the final detail",
+				func(ctx context.Context, req *mcp.CallToolRequest, in attemptWaitIn) (*ops.AttemptDetail, error) {
+					return core.WaitAttempt(ctx, in.Name,
+						secondsOrDefault(in.TimeoutSeconds, ops.DefaultWaitTimeout),
+						secondsOrDefault(in.PollSeconds, ops.DefaultWaitPoll))
+				})
+		},
+		"template_list": func(server *mcp.Server) {
+			add(server, "template_list",
+				"list WorkflowTemplates (what can run) — description, prepare/agent/deploy identity",
+				func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) ([]ops.TemplateSummary, error) {
+					return core.ListTemplates(ctx)
+				})
+		},
+		"template_get": func(server *mcp.Server) {
+			add(server, "template_get",
+				"one WorkflowTemplate — description + the declared scope params (the instance-config surface)",
+				func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (*ops.TemplateDetail, error) {
+					return core.GetTemplate(ctx, in.Name)
+				})
+		},
+		"connectionprofile_list": func(server *mcp.Server) {
+			add(server, "connectionprofile_list",
+				"list external-system profiles — host family, API/web base URL, auth transport",
+				func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) ([]ops.ConnectionProfileSummary, error) {
+					return core.ListConnectionProfiles(ctx)
+				})
+		},
+		"connectionprofile_get": func(server *mcp.Server) {
+			add(server, "connectionprofile_get",
+				"one ConnectionProfile in full (secret NAMES only — contents stay in the store)",
+				func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (*ops.ConnectionProfileSummary, error) {
+					return core.GetConnectionProfile(ctx, in.Name)
+				})
+		},
+		"agentprofile_list": func(server *mcp.Server) {
+			add(server, "agentprofile_list",
+				"list agent profiles — pinned harness, universal extension count, model windows",
+				func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) ([]ops.AgentProfileSummary, error) {
+					return core.ListAgentProfiles(ctx)
+				})
+		},
+		"agentprofile_get": func(server *mcp.Server) {
+			add(server, "agentprofile_get",
+				"one AgentProfile in full",
+				func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (*ops.AgentProfileSummary, error) {
+					return core.GetAgentProfile(ctx, in.Name)
+				})
+		},
+	}
 }
 
 // add registers one typed tool handler (the error path is the SDK's tool

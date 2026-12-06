@@ -28,26 +28,37 @@ import (
 // core while main passes ops.New.
 type coreFactory func(cfg ops.Config) (*ops.Core, error)
 
-const usageShort = `harmostes — operate the harmostes fleet
-
-Usage:
-  harmostes <command> [subcommand] [flags]
-
-Commands:
-  workflow list|get|trigger    Workflow instances (what runs)
-  attempt list|get|logs|wait   Attempts (the canonical history, ADR-0005)
-  template list                WorkflowTemplates (what can run)
-  mcp                          serve the same operations as MCP tools (stdio)
-  version                      build metadata
-
-Global flags (on every command):
-  -n, --namespace string   namespace to operate in (default: kubeconfig context)
-      --context string     kubeconfig context (default: current)
-      --kubeconfig string  kubeconfig path (default: $KUBECONFIG / ~/.kube/config)
-  -o, --output string      table | json (default: table)
-
-Exit codes: 0 ok · 1 error · 2 usage
-Documentation: wiki → Getting Started / How-to: Operate with the CLI`
+// usage is GENERATED from the ops surface registry (ADR-0025): the
+// command list renders from ops.HelpLines() — the structure IS the
+// registry. Hand-editing this text to add a command is drift; add a
+// Capability instead.
+func usage() string {
+	lines := []string{
+		"harmostes — operate the harmostes fleet",
+		"",
+		"Usage:",
+		"  harmostes <command> [subcommand] [flags]",
+		"",
+		"Commands (generated from the surface registry):",
+	}
+	for _, l := range ops.HelpLines() {
+		lines = append(lines, "  "+l)
+	}
+	lines = append(lines,
+		"  mcp                          serve the same operations as MCP tools (stdio)",
+		"  version                      build metadata",
+		"",
+		"Global flags (on every command):",
+		"  -n, --namespace string   namespace to operate in (default: kubeconfig context)",
+		"      --context string     kubeconfig context (default: current)",
+		"      --kubeconfig string  kubeconfig path (default: $KUBECONFIG / ~/.kube/config)",
+		"  -o, --output string      table | json (default: table)",
+		"",
+		"Exit codes: 0 ok · 1 error · 2 usage",
+		"Documentation: wiki → Getting Started / How-to: Operate with the CLI / CLI Reference",
+	)
+	return strings.Join(lines, "\n")
+}
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, ops.New))
@@ -80,7 +91,7 @@ func nounIndex(args []string) int {
 
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, newCore coreFactory) int {
 	if len(args) == 0 {
-		say(stderr, usageShort)
+		say(stderr, usage())
 		return 2
 	}
 	// kubectl-reflex support: leading globals are relocated after the noun
@@ -90,23 +101,32 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, newCore c
 	if noun := nounIndex(args); noun > 0 {
 		args = append(args[noun:], args[:noun]...)
 	}
-	switch args[0] {
-	case "workflow":
-		return cmdWorkflow(ctx, args[1:], stdout, stderr, newCore)
-	case "attempt":
-		return cmdAttempt(ctx, args[1:], stdout, stderr, newCore)
-	case "template":
-		return cmdTemplate(ctx, args[1:], stdout, stderr, newCore)
-	case "mcp":
+	noun := args[0]
+	if noun == "mcp" {
 		return cmdMCP(ctx, args[1:], stdout, stderr, newCore)
-	case "version":
+	}
+	if noun == "version" {
 		sayf(stdout, "harmostes %s (%s, %s)\n", versionValue, versionCommit, versionTime)
 		return 0
-	case "help", "--help", "-h":
-		say(stdout, usageShort)
+	}
+	if noun == "help" || noun == "--help" || noun == "-h" {
+		say(stdout, usage())
 		return 0
-	default:
-		sayf(stderr, "unknown command %q\n\n%s", args[0], usageShort)
+	}
+	if !isNoun(noun) {
+		sayf(stderr, "unknown command %q — registry has: %s, mcp, version\n\n%s",
+			noun, strings.Join(ops.Nouns(), ", "), usage())
 		return 2
 	}
+	return cmdResource(ctx, noun, args[1:], stdout, stderr, newCore)
+}
+
+// isNoun reports whether tok is a registry noun.
+func isNoun(tok string) bool {
+	for _, n := range ops.Nouns() {
+		if n == tok {
+			return true
+		}
+	}
+	return false
 }

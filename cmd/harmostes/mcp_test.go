@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/tibrezus/harmostes/internal/ops"
 )
 
 func mcpSession(t *testing.T) *mcp.ClientSession {
@@ -36,15 +38,22 @@ func TestMCPDiscoveryAndSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{
-		"workflow_list": false, "workflow_get": false, "workflow_trigger": false,
-		"attempt_list": false, "attempt_get": false, "attempt_logs": false,
-		"attempt_wait": false, "template_list": false,
+	// want is DERIVED from the registry — tools == tracked surface, exactly
+	want := map[string]bool{}
+	for _, c := range ops.Capabilities() {
+		want[c.MCPTool()] = false
 	}
+	seen := map[string]bool{}
 	for _, tool := range res.Tools {
 		if _, ok := want[tool.Name]; ok {
 			want[tool.Name] = true
+		} else {
+			t.Errorf("tool %q served but NOT in the registry — hand-added tools are drift", tool.Name)
 		}
+		seen[tool.Name] = true
+	}
+	if len(seen) != len(want) {
+		t.Errorf("tool count %d != registry count %d", len(seen), len(want))
 	}
 	for name, found := range want {
 		if !found {

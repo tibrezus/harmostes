@@ -553,7 +553,7 @@ spec:
             - name: HARMOSTES_SKILLS_REPO
               value: "https://github.com/tibrezus/agents.git"
             - name: HARMOSTES_SKILLS_REV
-              value: "fa4daec9c56886d449897ecdc1943fa382f82e10"
+              value: "ae09c5b0fa6c94628a58011105664610b41c8670"
           volumeMounts:
             - name: skills
               mountPath: /skills
@@ -679,7 +679,7 @@ spec:
             # #408 item 9: the dispatcher passes the pinned rev through so
             # per-Attempt Jobs serve the SAME revision the pool serves.
             - name: HARMOSTES_SKILLS_REV
-              value: "fa4daec9c56886d449897ecdc1943fa382f82e10"
+              value: "ae09c5b0fa6c94628a58011105664610b41c8670"
             # Skills-repo auth (private agents repo): the dispatcher forwards
             # the ESO-synced secret NAME to BuildJob, which mounts it into
             # each per-Attempt Job's sync-skills init container. Empty =

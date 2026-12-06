@@ -66,7 +66,10 @@ type Core struct {
 // New builds a Core from the ambient kubeconfig (Config selects overrides)
 // and a clientset-backed pod-log reader.
 func New(cfg Config) (*Core, error) {
-	loading := &clientcmd.ClientConfigLoadingRules{ExplicitPath: cfg.Kubeconfig}
+	loading := clientcmd.NewDefaultClientConfigLoadingRules() // $KUBECONFIG, then ~/.kube/config
+	if cfg.Kubeconfig != "" {
+		loading.ExplicitPath = cfg.Kubeconfig
+	}
 	overrides := &clientcmd.ConfigOverrides{CurrentContext: cfg.Context}
 	kcc := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(loading, overrides)
 
@@ -306,7 +309,7 @@ func (co *Core) GetAttempt(ctx context.Context, name string) (*AttemptDetail, er
 		})
 	}
 	for _, n := range att.Status.NodeResults {
-		d.Nodes = append(d.Nodes, NodeSummary{NodeID: n.NodeID, RunID: n.RunID, Status: n.Status, Summary: n.Summary})
+		d.Nodes = append(d.Nodes, NodeSummary{NodeID: n.NodeID, RunID: n.RunID, Status: n.Status, Summary: oneLine(n.Summary)})
 	}
 	d.Evidence = len(att.Status.Evidence)
 	if n := att.Status.CompactedRuns; n > 0 {
@@ -457,6 +460,17 @@ func attemptWorkflow(att *v1alpha1.Attempt) string {
 		return ref[slash+1:]
 	}
 	return ref
+}
+
+// oneLine flattens a node summary for table cells: newlines become
+// spaces, and the tail truncates with an ellipsis (the full text stays
+// in the CR and the UI).
+func oneLine(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > 72 {
+		return s[:69] + "…"
+	}
+	return s
 }
 
 // agentLabel renders the agent spec's identity for the template table:

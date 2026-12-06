@@ -19,6 +19,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"strings"
 
 	"github.com/tibrezus/harmostes/internal/ops"
 )
@@ -52,10 +53,42 @@ func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdout, os.Stderr, ops.New))
 }
 
+// isGlobalFlag reports whether tok is one of the shared flags in their
+// short or long form (=value counts as one token).
+func isGlobalFlag(tok string) bool {
+	for _, g := range []string{"-n", "--namespace", "--context", "--kubeconfig", "-o", "--output"} {
+		if tok == g || strings.HasPrefix(tok, g+"=") {
+			return true
+		}
+	}
+	return false
+}
+
+// nounIndex finds the first non-global-flag token (the command noun),
+// stepping over space-separated flag values.
+func nounIndex(args []string) int {
+	for i := 0; i < len(args); i++ {
+		if !isGlobalFlag(args[i]) {
+			return i
+		}
+		if !strings.Contains(args[i], "=") && i+1 < len(args) {
+			i++ // consume this flag's value
+		}
+	}
+	return 0
+}
+
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, newCore coreFactory) int {
 	if len(args) == 0 {
 		say(stderr, usageShort)
 		return 2
+	}
+	// kubectl-reflex support: leading globals are relocated after the noun
+	// — `harmostes -n x attempt list` and `harmostes attempt list -n x`
+	// parse identically (the noun's FlagSet sees one flat flag run; a
+	// repeated flag is last-wins, as flag semantics go).
+	if noun := nounIndex(args); noun > 0 {
+		args = append(args[noun:], args[:noun]...)
 	}
 	switch args[0] {
 	case "workflow":

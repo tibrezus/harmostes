@@ -5,8 +5,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+
+	"github.com/tibrezus/harmostes/internal/ops"
 )
 
 // say/sayf/sayln write command output with the write error ignored
@@ -20,8 +23,19 @@ func sayf(w io.Writer, format string, a ...any) { _, _ = fmt.Fprintf(w, format, 
 func printJSON(w io.Writer, v any) int {
 	out, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		return fail(w, err) // w here is stdout — error paths return nonzero anyway
+		_, _ = fmt.Fprintln(w, string(out)) // unreachable for plain structs; never mask the marshal error silently
+		return 1
 	}
 	sayln(w, string(out))
 	return 0
+}
+
+// fail prints an error, translating not-found to a clean message.
+func fail(stderr io.Writer, err error) int {
+	if errors.Is(err, ops.ErrNotFound) {
+		sayf(stderr, "%s\n", err)
+		return 1
+	}
+	sayf(stderr, "error: %v\n", err)
+	return 1
 }

@@ -539,3 +539,160 @@ func retryPatch(ctx context.Context, c client.Client, ns, name string, mutate fu
 	}
 	return fmt.Errorf("patch workflow %s: %d conflict retries exhausted: %w", name, tries, lastErr)
 }
+
+// ---------------------------------------------------------------------------
+// ConnectionProfile + AgentProfile — fleet introspection (registry arc,
+// ADR-0025: every scheme resource is surfaced; credentials never are).
+// ---------------------------------------------------------------------------
+
+// ConnectionProfileSummary is one external-system profile as the surfaces
+// show it. Secrets appear only as ref NAMES — values live in the store.
+type ConnectionProfileSummary struct {
+	Name          string `json:"name"`
+	HostFamily    string `json:"hostFamily,omitempty"`
+	APIBaseURL    string `json:"apiBaseUrl,omitempty"`
+	WebBaseURL    string `json:"webBaseUrl,omitempty"`
+	AuthTransport string `json:"authTransport,omitempty"`
+	WebhookVerify string `json:"webhookVerify,omitempty"`
+	WebhookSecret string `json:"webhookSecret,omitempty"` // secret NAME, never contents
+	Age           string `json:"age"`
+}
+
+// AgentProfileSummary is one agent environment as the surfaces show it.
+type AgentProfileSummary struct {
+	Name       string `json:"name"`
+	Harness    string `json:"harness,omitempty"`
+	Extensions int    `json:"extensions"`
+	Models     int    `json:"models"`
+	Age        string `json:"age"`
+}
+
+// ListConnectionProfiles lists profiles, sorted by name.
+func (co *Core) ListConnectionProfiles(ctx context.Context) ([]ConnectionProfileSummary, error) {
+	var list v1alpha1.ConnectionProfileList
+	if err := co.c.List(ctx, &list, client.InNamespace(co.ns)); err != nil {
+		return nil, fmt.Errorf("list connectionprofiles: %w", err)
+	}
+	out := make([]ConnectionProfileSummary, 0, len(list.Items))
+	for i := range list.Items {
+		p := &list.Items[i]
+		secret := ""
+		if p.Spec.WebhookSecretRef != nil {
+			secret = p.Spec.WebhookSecretRef.Name
+		}
+		out = append(out, ConnectionProfileSummary{
+			Name:          p.Name,
+			HostFamily:    p.Spec.HostFamily,
+			APIBaseURL:    p.Spec.APIBaseURL,
+			WebBaseURL:    p.Spec.WebBaseURL,
+			AuthTransport: p.Spec.AuthTransport,
+			WebhookVerify: p.Spec.WebhookVerify,
+			WebhookSecret: secret,
+			Age:           age(time.Since(p.CreationTimestamp.Time)),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// GetConnectionProfile returns one profile's summary.
+func (co *Core) GetConnectionProfile(ctx context.Context, name string) (*ConnectionProfileSummary, error) {
+	var p v1alpha1.ConnectionProfile
+	if err := co.c.Get(ctx, client.ObjectKey{Namespace: co.ns, Name: name}, &p); err != nil {
+		return nil, co.wrapNotFound("connectionprofile", name, err)
+	}
+	secret := ""
+	if p.Spec.WebhookSecretRef != nil {
+		secret = p.Spec.WebhookSecretRef.Name
+	}
+	s := ConnectionProfileSummary{
+		Name:          p.Name,
+		HostFamily:    p.Spec.HostFamily,
+		APIBaseURL:    p.Spec.APIBaseURL,
+		WebBaseURL:    p.Spec.WebBaseURL,
+		AuthTransport: p.Spec.AuthTransport,
+		WebhookVerify: p.Spec.WebhookVerify,
+		WebhookSecret: secret,
+		Age:           age(time.Since(p.CreationTimestamp.Time)),
+	}
+	return &s, nil
+}
+
+// ListAgentProfiles lists agent profiles, sorted by name.
+func (co *Core) ListAgentProfiles(ctx context.Context) ([]AgentProfileSummary, error) {
+	var list v1alpha1.AgentProfileList
+	if err := co.c.List(ctx, &list, client.InNamespace(co.ns)); err != nil {
+		return nil, fmt.Errorf("list agentprofiles: %w", err)
+	}
+	out := make([]AgentProfileSummary, 0, len(list.Items))
+	for i := range list.Items {
+		a := &list.Items[i]
+		out = append(out, AgentProfileSummary{
+			Name:       a.Name,
+			Harness:    a.Spec.Harness.Runtime,
+			Extensions: len(a.Spec.Extensions),
+			Models:     len(a.Spec.Models),
+			Age:        age(time.Since(a.CreationTimestamp.Time)),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// GetAgentProfile returns one agent profile's summary.
+func (co *Core) GetAgentProfile(ctx context.Context, name string) (*AgentProfileSummary, error) {
+	var a v1alpha1.AgentProfile
+	if err := co.c.Get(ctx, client.ObjectKey{Namespace: co.ns, Name: name}, &a); err != nil {
+		return nil, co.wrapNotFound("agentprofile", name, err)
+	}
+	s := AgentProfileSummary{
+		Name:       a.Name,
+		Harness:    a.Spec.Harness.Runtime,
+		Extensions: len(a.Spec.Extensions),
+		Models:     len(a.Spec.Models),
+		Age:        age(time.Since(a.CreationTimestamp.Time)),
+	}
+	return &s, nil
+}
+
+// TemplateDetail is one template in full — description plus its declared
+// scope (the instance-config surface the UI form renders from).
+type TemplateDetail struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Scope       []ScopeParamOut `json:"scope,omitempty"`
+	Prepare     string          `json:"prepare,omitempty"`
+	Agent       string          `json:"agent,omitempty"`
+	Deploy      string          `json:"deploy,omitempty"`
+	Age         string          `json:"age"`
+}
+
+// ScopeParamOut is one declared scope parameter.
+type ScopeParamOut struct {
+	Name        string `json:"name"`
+	Kind        string `json:"kind,omitempty"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// GetTemplate returns one template's detail.
+func (co *Core) GetTemplate(ctx context.Context, name string) (*TemplateDetail, error) {
+	var t v1alpha1.WorkflowTemplate
+	if err := co.c.Get(ctx, client.ObjectKey{Namespace: co.ns, Name: name}, &t); err != nil {
+		return nil, co.wrapNotFound("template", name, err)
+	}
+	d := &TemplateDetail{
+		Name:        t.Name,
+		Description: t.Spec.Description,
+		Prepare:     t.Spec.Prepare.Plugin.Name,
+		Agent:       agentLabel(t.Spec.Agent),
+		Deploy:      t.Spec.Deploy.Plugin.Name,
+		Age:         age(time.Since(t.CreationTimestamp.Time)),
+	}
+	for _, sp := range t.Spec.Scope {
+		d.Scope = append(d.Scope, ScopeParamOut{
+			Name: sp.Name, Kind: sp.Kind, Label: sp.Label, Description: sp.Description,
+		})
+	}
+	return d, nil
+}

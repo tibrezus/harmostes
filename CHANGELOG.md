@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.29](https://github.com/tibrezus/harmostes/compare/v1.11.28...v1.11.29) (2026-12-08)
+
+
+### Bug Fixes
+
+* **sol-pi:** initialize the pi theme in the test harness ([#1007](https://github.com/tibrezus/harmostes/issues/1007)) ([8772a5e](https://github.com/tibrezus/harmostes/commit/8772a5e345928a0a262b73e6df9af0c500b6b61f))
+
 ## [1.11.28](https://github.com/tibrezus/harmostes/compare/v1.11.27...v1.11.28) (2026-12-08)
 
 

@@ -194,6 +194,106 @@ func TestDeriveObjective_ForkSync(t *testing.T) {
 	}
 }
 
+// ===========================================================================
+// DeriveObjective — the scope-config subject seam (#1005)
+// ===========================================================================
+
+// prReviewInstance1005 builds the fleet's ACTUAL pr-review instance shape: no
+// Source.Repo (the template's spec.source is the template-repo locator), the
+// repos in scope config. Live shapes: spec.config = {label, repoWiki, repos,
+// wiki}; reviewReady carried on the instance; gate.plugin.name empty until
+// the template merges.
+func prReviewInstance1005() *v1alpha1.Workflow {
+	wf := wikiWorkflow()
+	wf.Name = "pr-review-rhesadox"
+	wf.Spec.Source = v1alpha1.SourceSpec{Kind: "webhook"}
+	wf.Spec.Config = []byte(`{"label":"needs-review","repoWiki":"ssh://git@git.rezus.cloud/tibrez/rhesadox.wiki.git","repos":["git.rezus.cloud/tibrez/rhesadox","github.com/rezuscloud/llm-wiki"],"wiki":"https://github.com/rezuscloud/llm-wiki.git"}`)
+	wf.Spec.ReviewReady = &v1alpha1.ReviewReadySpec{}
+	wf.Spec.Agent.Gate.Plugin.Name = ""
+	return wf
+}
+
+// forkInstance1005 builds the fleet's fork-maintenance instance shape: the
+// fork as a DEFINITION NAME in scope config (it keys the fork-defs ConfigMap
+// the engine mounts), no Source.Fork, gate plugin name empty until merge.
+func forkInstance1005() *v1alpha1.Workflow {
+	wf := wikiWorkflow()
+	wf.Name = "fork-maintenance-forgejo-v17"
+	wf.Spec.Source = v1alpha1.SourceSpec{Kind: "webhook"}
+	wf.Spec.Config = []byte(`{"fork":"forgejo"}`)
+	wf.Spec.Agent.Gate.Plugin.Name = ""
+	return wf
+}
+
+func TestDeriveKind_ConfigForkMarker(t *testing.T) {
+	// #1005: unresolved instances (gate.plugin.name empty, Source.Fork unset)
+	// minted documentation-sync — the resolved template's gate plugin is
+	// noop, which the gate map also mislabels. The config marker is the
+	// fork-maintenance intent marker on thin instances.
+	if got := DeriveKind(forkInstance1005()); got != v1alpha1.ObjectiveKindForkSync {
+		t.Fatalf("config-fork instance kind = %q, want fork-sync", got)
+	}
+	// ReviewReady still outranks the config marker (the gate IS the
+	// archetype, ADR-0006).
+	wf := forkInstance1005()
+	wf.Spec.ReviewReady = &v1alpha1.ReviewReadySpec{}
+	if got := DeriveKind(wf); got != v1alpha1.ObjectiveKindPRReview {
+		t.Fatalf("review-ready outranks config fork: got %q, want pr-review", got)
+	}
+}
+
+func TestDeriveObjective_PrReviewInstanceSubject(t *testing.T) {
+	obj := DeriveObjective(prReviewInstance1005(), TriggerContext{Revision: "b3f0479", Source: "webhook"})
+	if obj.Kind != v1alpha1.ObjectiveKindPRReview {
+		t.Fatalf("kind = %q, want pr-review", obj.Kind)
+	}
+	// Primary = the FIRST configured repo VERBATIM (subject must match the
+	// gate's repoInScope comparison); the rest ride as related subjects.
+	if obj.PrimarySubject.Binding != "source" || obj.PrimarySubject.Object != "git.rezus.cloud/tibrez/rhesadox" {
+		t.Fatalf("primary subject = %+v, want git.rezus.cloud/tibrez/rhesadox", obj.PrimarySubject)
+	}
+	if len(obj.RelatedSubjects) != 1 || obj.RelatedSubjects[0].Object != "github.com/rezuscloud/llm-wiki" {
+		t.Fatalf("related subjects = %+v, want github.com/rezuscloud/llm-wiki (verbatim)", obj.RelatedSubjects)
+	}
+}
+
+func TestDeriveObjective_ForkInstanceSubject(t *testing.T) {
+	obj := DeriveObjective(forkInstance1005(), TriggerContext{Revision: "00bdaf3a", Source: "webhook"})
+	if obj.Kind != v1alpha1.ObjectiveKindForkSync {
+		t.Fatalf("kind = %q, want fork-sync", obj.Kind)
+	}
+	if obj.PrimarySubject.Binding != "fork" || obj.PrimarySubject.Object != "forgejo" {
+		t.Fatalf("primary subject = %+v, want fork/forgejo", obj.PrimarySubject)
+	}
+	if len(obj.RelatedSubjects) != 0 {
+		t.Fatalf("related subjects = %+v, want none (the upstream URL lives in the fork def, off-CR)", obj.RelatedSubjects)
+	}
+}
+
+func TestDeriveObjective_SourceRepoOverridesConfig(t *testing.T) {
+	// The explicit Source fields stay overrides: a workflow with both a
+	// Source.Repo and config.repos derives its subject from the explicit
+	// field (identity stability for installs that predate the config seam).
+	wf := prReviewInstance1005()
+	wf.Spec.Source.Repo = "github.com/tibrezus/harmostes"
+	obj := DeriveObjective(wf, TriggerContext{Revision: "x", Source: "webhook"})
+	if obj.PrimarySubject.Object != "github.com/tibrezus/harmostes" {
+		t.Fatalf("primary subject = %+v, want the explicit Source.Repo verbatim", obj.PrimarySubject)
+	}
+	if len(obj.RelatedSubjects) != 0 {
+		t.Fatalf("related subjects = %+v, want none (explicit Source.Repo short-circuits config.repos)", obj.RelatedSubjects)
+	}
+}
+
+func TestDeriveObjective_MalformedConfigYieldsEmptySubject(t *testing.T) {
+	wf := prReviewInstance1005()
+	wf.Spec.Config = []byte(`{"repos": [`)
+	obj := DeriveObjective(wf, TriggerContext{Revision: "x", Source: "webhook"})
+	if obj.PrimarySubject.Object != "" {
+		t.Fatalf("primary subject = %+v, want empty (fail-soft; the wall renders unattributed)", obj.PrimarySubject)
+	}
+}
+
 func TestRecordRunOutcome_ValidatedPhase(t *testing.T) {
 	ctx := context.Background()
 	c := newFakeClient(t)

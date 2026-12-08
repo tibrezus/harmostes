@@ -505,13 +505,29 @@ func triggerSourceOf(wf *v1alpha1.Workflow) string {
 }
 
 // resolveAttempt derives the Implementation Objective (ADR-0005) for this run,
-// resolves or creates the Attempt realizing it, and returns its name. Best-
-// effort: a failure (e.g. the Attempt CRD not yet installed in the cluster)
-// returns an empty name — scheduling proceeds without canonical history rather
-// than blocking the run.
+// resolves or creates the Attempt realizing it, and returns its name.
+//
+// The objective derives from the MERGED spec — template defaults applied on a
+// throwaway copy (#1005: the derivation used to run on the raw instance, so
+// every template-carried input the derivation reads — gate plugin name,
+// scope config — was invisible at mint time). The copy keeps template
+// defaults out of the reconcile's own view of the CR: resolution here is a
+// derivation input, not a materialization. Best-effort: a failure (e.g. the
+// Attempt CRD not yet installed in the cluster) returns an empty name —
+// scheduling proceeds without canonical history rather than blocking the run.
 func (r *WorkflowReconciler) resolveAttempt(ctx context.Context, wf *v1alpha1.Workflow) string {
+	resolved := *wf
+	if ref := wf.Spec.TemplateRef; ref != "" {
+		var tmpl v1alpha1.WorkflowTemplate
+		if err := r.Get(ctx, client.ObjectKey{Namespace: wf.Namespace, Name: ref}, &tmpl); err != nil {
+			log.FromContext(ctx).V(1).Info("attempt derivation on the raw instance (template unavailable)",
+				"workflow", wf.Name, "templateRef", ref, "reason", err)
+		} else {
+			v1alpha1.ApplyTemplateDefaults(&resolved, &tmpl)
+		}
+	}
 	revision := wf.Annotations[v1alpha1.TriggerRevisionAnnotation]
-	obj := attempt.DeriveObjective(wf, attempt.TriggerContext{
+	obj := attempt.DeriveObjective(&resolved, attempt.TriggerContext{
 		Revision: revision,
 		Source:   triggerSourceOf(wf),
 	})

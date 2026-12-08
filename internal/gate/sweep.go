@@ -4,7 +4,6 @@ import (
 	"log/slog"
 
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -1661,18 +1660,11 @@ func normalizeRepoPointer(repo string, wf *v1alpha1.Workflow) string {
 	return "github.com/" + repo
 }
 
-// scopeRepos lists the configured repos verbatim (spec.config.repos).
+// scopeRepos lists the configured repos verbatim (spec.config.repos) — the
+// v1alpha1 helper is the single parse seam (#1005): the Attempt objective's
+// subject derives from the same list, so identity and scope cannot disagree.
 func scopeRepos(wf *v1alpha1.Workflow) []string {
-	if len(wf.Spec.Config) == 0 {
-		return nil
-	}
-	var cfg struct {
-		Repos []string `json:"repos"`
-	}
-	if err := jsonUnmarshalScope(wf.Spec.Config, &cfg); err != nil {
-		return nil
-	}
-	return cfg.Repos
+	return v1alpha1.WorkflowConfigRepos(wf)
 }
 
 // repoInScope reports whether repo matches the instance's configured repos.
@@ -1707,10 +1699,4 @@ func parsePRPointer(s string) (string, int, error) {
 		return "", 0, fmt.Errorf("bad repo path")
 	}
 	return repo, n, nil
-}
-
-// jsonUnmarshalScope indirection keeps encoding/json out of the gate's hot
-// imports (single use).
-func jsonUnmarshalScope(b []byte, v any) error {
-	return json.Unmarshal(b, v)
 }

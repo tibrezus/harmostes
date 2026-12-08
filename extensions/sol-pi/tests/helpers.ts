@@ -4,11 +4,21 @@
  */
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ExtensionAPI, ExtensionContext, SessionEntry, Theme, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { initTheme } from "@earendil-works/pi-coding-agent";
 import type { Component } from "@earendil-works/pi-tui";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+
+// pi >= 1.5.0 makes the global theme proxy THROW until initTheme() runs
+// ("Theme not initialized. Call initTheme() first.") — pi's own startup
+// calls it in every app mode (dist/main.js), so production is safe; only a
+// bare harness that invokes renderers without booting pi hits the throw
+// (the write/edit renderers highlight code through the global theme).
+// Initialize it here once, mirroring pi's boot contract, so the render
+// paths under test work on 1.4.0 (non-throwing proxy) and >= 1.5.0 alike.
+initTheme();
 
 type Handler = (event: unknown, context: ExtensionContext) => unknown | Promise<unknown>;
 

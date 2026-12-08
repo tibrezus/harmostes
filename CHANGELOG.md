@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.11.28](https://github.com/tibrezus/harmostes/compare/v1.11.27...v1.11.28) (2026-12-08)
+
+
+### Bug Fixes
+
+* **attempt:** derive the objective subject from the scope-config seam on a resolved CR ([#1005](https://github.com/tibrezus/harmostes/issues/1005)) ([#1006](https://github.com/tibrezus/harmostes/issues/1006)) ([00c85ad](https://github.com/tibrezus/harmostes/commit/00c85add534ec2b56f05ec8282436b9393e0f56a))
+
 ## [1.11.27](https://github.com/tibrezus/harmostes/compare/v1.11.26...v1.11.27) (2026-12-06)
 
 

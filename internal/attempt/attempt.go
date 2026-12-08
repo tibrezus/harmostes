@@ -48,7 +48,10 @@ func DeriveObjective(wf *v1alpha1.Workflow, trigger TriggerContext) v1alpha1.Obj
 // workflow archetype, ADR-0006 — and the GitOps review instances carry
 // gate.plugin.name: ”, so the gate-map fallback below mislabeled every
 // attempt they minted as documentation-sync: 352 statusless debris objects
-// on the pr-review workflows alone, #584); otherwise the gate plugin name
+// on the pr-review workflows alone, #584); a scope-config fork marker forces
+// fork-sync on thin instances (#1005 — Source.Fork is the explicit override
+// and is set by nobody; the resolved fork-maintenance template's gate plugin
+// is noop, which the map mislabels); otherwise the gate plugin name
 // determines the kind via the single-source-of-truth map
 // (v1alpha1.GateObjectiveKinds). Data-driven — no switch-on-name matching.
 func DeriveKind(wf *v1alpha1.Workflow) string {
@@ -57,6 +60,16 @@ func DeriveKind(wf *v1alpha1.Workflow) string {
 	}
 	if wf.Spec.ReviewReady != nil {
 		return v1alpha1.ObjectiveKindPRReview
+	}
+	// Thin fork-maintenance instances carry the fork as a DEFINITION NAME in
+	// scope config (spec.config.fork — it keys the fork-defs ConfigMap the
+	// engine mounts); the Source.Fork URL shape above is the explicit
+	// override and is set by nobody in the fleet (#1005: without the config
+	// marker the derivation fell through to the gate map and minted
+	// documentation-sync for every fork attempt — the resolved template's
+	// gate plugin is noop, which the map also mislabels).
+	if v1alpha1.WorkflowConfigFork(wf) != "" {
+		return v1alpha1.ObjectiveKindForkSync
 	}
 	return v1alpha1.ObjectiveKindForGate(wf.Spec.Agent.Gate.Plugin.Name)
 }
@@ -92,22 +105,53 @@ func DesiredOutcome(kind string) string {
 	}
 }
 
-// deriveSubjects resolves the Primary Subject (and any Related Subjects) for an
-// objective. The binding names are derivation conventions (source/fork) used
-// until Workflows carry explicit External System Bindings (ADR-0003); the
-// object identifiers come from the Workflow's source config.
+// deriveSubjects resolves the Primary Subject (and any Related Subjects) for
+// an objective. The binding names are derivation conventions (fork/source)
+// used until Workflows carry explicit External System Bindings (ADR-0003).
+//
+// The object identifiers come from the SAME seam the gate and the workspace
+// plugin read — the instance's scope config (v1alpha1.WorkflowConfigRepos /
+// WorkflowConfigFork), #1005 — with the explicit Source fields kept as
+// overrides:
+//
+//	fork-sync: Source.Fork.URL (RepoID-normalized), else the config's
+//	          fork-def name; the explicit Source.Repo (if set) rides as the
+//	          related subject.
+//	other:    Source.Repo, else config.repos (primary = first, the rest
+//	          ride as related subjects). Config entries and Source.Repo
+//	          stay VERBATIM — the subject must match the gate's scope
+//	          check (repoInScope compares the same strings byte-for-byte).
+//
+// An instance with no derivable identifier yields an empty object — the wall
+// renders that honestly as "unattributed".
 func deriveSubjects(wf *v1alpha1.Workflow, kind string) (v1alpha1.Subject, []v1alpha1.Subject) {
-	if kind == v1alpha1.ObjectiveKindForkSync && wf.Spec.Source.Fork != nil {
-		// The objective is about keeping the FORK in sync; the upstream is the
-		// related subject that drives each attempt.
-		primary := v1alpha1.Subject{Binding: "fork", Object: RepoID(wf.Spec.Source.Fork.URL)}
+	if kind == v1alpha1.ObjectiveKindForkSync {
+		object := ""
+		if wf.Spec.Source.Fork != nil && wf.Spec.Source.Fork.URL != "" {
+			object = RepoID(wf.Spec.Source.Fork.URL)
+		} else if name := v1alpha1.WorkflowConfigFork(wf); name != "" {
+			object = name
+		}
+		primary := v1alpha1.Subject{Binding: "fork", Object: object}
 		var related []v1alpha1.Subject
 		if wf.Spec.Source.Repo != "" {
 			related = append(related, v1alpha1.Subject{Binding: "source", Object: wf.Spec.Source.Repo})
 		}
 		return primary, related
 	}
-	return v1alpha1.Subject{Binding: "source", Object: wf.Spec.Source.Repo}, nil
+	if wf.Spec.Source.Repo != "" {
+		return v1alpha1.Subject{Binding: "source", Object: wf.Spec.Source.Repo}, nil
+	}
+	repos := v1alpha1.WorkflowConfigRepos(wf)
+	if len(repos) == 0 {
+		return v1alpha1.Subject{Binding: "source", Object: ""}, nil
+	}
+	primary := v1alpha1.Subject{Binding: "source", Object: repos[0]}
+	var related []v1alpha1.Subject
+	for _, r := range repos[1:] {
+		related = append(related, v1alpha1.Subject{Binding: "source", Object: r})
+	}
+	return primary, related
 }
 
 // RepoID reduces a git URL to an owner/repo (or path) identifier suitable for a

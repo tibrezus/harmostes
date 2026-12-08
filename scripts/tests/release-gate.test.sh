@@ -159,6 +159,12 @@ export STUB_LOG="$(mktemp)"
 out="$(run_gate)"
 check "minor bump held for the owner" "HELD: 'chore(main): release 1.12.0' is a minor/major bump" "$out"
 check_log "the hold explains the owner gate" "release-gate: minor hold"
+# The hold must teach the UNLOCK, not just the wait. Label events cannot
+# re-run the gate (GitHub blocks pull_request_target in public repos since
+# 2026-12-02, #1016) — v1.12.0 shipped only because the operator REMEMBERED
+# the workflow_dispatch hook while the label path was silently dead. A hold
+# comment that omits the command recreates that trap for the next owner.
+check_log "the hold posts the dispatch unlock command" "gh workflow run release-please.yml --ref main"
 if grep -qF "merge armed" <<<"$out"; then
   bad "a held minor must NOT arm a merge: $out"
 else

@@ -18,8 +18,12 @@
 #      patch-only via the always-bump-patch strategy — ADR-0020,
 #      Amendment 2026-11-01); the label then ships the batched version.
 #
-# Idempotent: run on every push to main and on the `minor-approved` label
-# event; holds post at most one comment (marker-deduped).
+# Idempotent: run on every push to main and on workflow_dispatch; holds post
+# at most one comment (marker-deduped). The `minor-approved` label is READ by
+# the gate, never a trigger for it: GitHub blocks `pull_request_target` in
+# public repos since 2026-12-02, so label events cannot re-run anything (#1016)
+# — the unlock procedure is: add the label, then `gh workflow run
+# release-please.yml --ref main` (or let the next merge to main carry it).
 #
 # PR DISCOVERY (#923): the gate must find the PR release-please created in
 # THIS very run. `gh pr list --label` is GitHub's SEARCH index, which lags a
@@ -133,7 +137,16 @@ waits for the \`$LABEL\` label on this PR.
 
 Nothing is lost while it waits — release-please keeps updating this PR as
 more merges land, so a milestone's features batch into ONE version. Add
-the label when the milestone (or a single feature) should ship.
+the label when the milestone (or a single feature) should ship, then fire
+the gate NOW (the label takes effect the next time the gate runs — the
+next push to main, or immediately):
+
+\`\`\`bash
+gh workflow run release-please.yml --ref main
+\`\`\`
+
+(Label events cannot re-run the gate: GitHub blocks \`pull_request_target\`
+in public repos since 2026-12-02 — #1016. The gate is push/dispatch driven.)
 EOF
 )"
   echo "HELD: '$title' is a minor/major bump — waiting for the '$LABEL' label"

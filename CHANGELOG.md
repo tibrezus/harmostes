@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.0](https://github.com/tibrezus/harmostes/compare/v1.11.29...v1.12.0) (2026-12-08)
+
+
+### Features
+
+* **surface:** NotSurfaced mechanism and the docs drift gate ([#1014](https://github.com/tibrezus/harmostes/issues/1014)) ([b340c7f](https://github.com/tibrezus/harmostes/commit/b340c7f7d03f240c8df45fc6ee54a79da44ab9ee))
+
 ## [1.11.29](https://github.com/tibrezus/harmostes/compare/v1.11.28...v1.11.29) (2026-12-08)
 
 

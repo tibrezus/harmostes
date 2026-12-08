@@ -46,6 +46,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # Docs drift gate (ADR-0025, #1012): the wiki is the human rendering
+      # of the surface registry, and the gate pins it — every generated
+      # inventory line and every MCP tool section must exist there. The
+      # wiki is private (as of 2026-10-29), so clone with the PAT. One
+      # purpose, one home: the check itself is a Go test
+      # (internal/ops/docs_drift_test.go) run by the leg below.
+      - name: Checkout the wiki (docs drift gate)
+        run: git clone --depth 1 "https://x-access-token:${{ secrets.HARMOSTES_GITHUB_TOKEN }}@github.com/tibrezus/harmostes.wiki.git" wiki
+
       - name: Set up Node (the extensions tier needs >= 22.5 — the worker image ships node:22)
         uses: actions/setup-node@v4
         with:
@@ -91,6 +100,8 @@ jobs:
 
       - name: go test (race + coverage)
         run: go test -race -cover ./...
+        env:
+          HARMOSTES_WIKI_DIR: ${{ github.workspace }}/wiki
 
       - name: extensions (node --test · rig-query)
         # The lockfile pins typebox to pi's shipped version so tests validate the

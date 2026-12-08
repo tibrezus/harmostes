@@ -135,3 +135,14 @@ func HelpLines() []string {
 	}
 	return out
 }
+
+// NotSurfaced declares scheme resources that deliberately carry no
+// surface — the conformance gate's only escape hatch (#1012, ADR-0025).
+// Key is the CRD Kind exactly as api/v1alpha1 registers it; value is
+// the reason, naming the PR that reviewed the decision. The gate checks
+// every declaration bidirectionally: a Kind the scheme does not
+// register is red (stale), and so is a declaration on a resource that
+// has capabilities (contradiction) or one without a reason (invisible
+// decision). Deliberate, visible, reviewable — never a silent skip.
+// Today the table is empty: every registered resource is surfaced.
+var NotSurfaced = map[string]string{}

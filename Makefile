@@ -12,7 +12,7 @@ TAG           ?= dev
 BIN_DIR       := bin
 GO            := go
 
-.PHONY: all build test test-go test-ui vet tidy generate manifests controller-worker docker docker-push docker-ui test-extensions test-sol-pi test-integration clean test-rig-emit test-release-gate golden-update
+.PHONY: all build test test-go test-ui vet tidy generate manifests controller-worker docker docker-push docker-ui test-extensions test-sol-pi test-integration clean test-rig-emit test-release-gate golden-update ci-credential-guard
 
 
 all: test build
@@ -28,7 +28,7 @@ build:
 ## Node still gets a meaningful `make test-go`.
 # test-sol-pi is deliberately NOT here: it is the slow compat tier (installs
 # a second pi package set), run explicitly by CI next to the extensions tier.
-test: test-go test-extensions test-rig-emit test-release-gate boundary-guard
+test: test-go test-extensions test-rig-emit test-release-gate boundary-guard ci-credential-guard
 
 
 ## test-go: the Go tier alone.
@@ -44,6 +44,19 @@ test-go:
 ## step and locally via make.
 boundary-guard:
 	@./scripts/boundary-guard.sh
+
+## ci-credential-guard: L1 of the git-push credential contract (#1023).
+## Every job in .github/workflows/ that runs `git push` must carry a CREDENTIAL
+## SOURCE: its checkout persists credentials, or a step states a git credential
+## helper / token URL. Nothing in YAML forces this, so a hygiene change near the
+## top of a file silently breaks a push 50 lines down (#838's persist-credentials:
+## false left skills-freshness's push unauthenticated — every scheduled bump run
+## died on "could not read Username for 'https://github.com'"). Parsed with a
+## real YAML parser: a regex-over-text version mis-attributes steps to jobs,
+## and a guard that misreports is worse than none. Runs in CI's ci-conformance
+## job and locally via make.
+ci-credential-guard:
+	@./scripts/ci-credential-guard.py
 
 ## test-release-gate: the release gate's contract (#923) — the ONLY path from
 ## merged conventional commits to a shipped version. Runs against a stub gh

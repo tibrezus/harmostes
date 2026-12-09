@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.6](https://github.com/tibrezus/harmostes/compare/v1.12.5...v1.12.6) (2026-12-09)
+
+
+### Bug Fixes
+
+* **graph:** plugin event data rides the envelope payload into the Attempt ([#1034](https://github.com/tibrezus/harmostes/issues/1034)) ([3bee65a](https://github.com/tibrezus/harmostes/commit/3bee65ad9d050b483d814bf397d29ebe91037a01))
+
 ## [1.12.5](https://github.com/tibrezus/harmostes/compare/v1.12.4...v1.12.5) (2026-12-09)
 
 

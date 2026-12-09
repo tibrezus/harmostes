@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.4](https://github.com/tibrezus/harmostes/compare/v1.12.3...v1.12.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **skills:** bump pinned skills rev to 6a1e89359155dea3fc213f2834fab06873cae1ce (values.yaml + .agents gitlink, kept coherent) ([#1026](https://github.com/tibrezus/harmostes/issues/1026)) ([cd04ac5](https://github.com/tibrezus/harmostes/commit/cd04ac5435504477335bfc7a1338b51ec2aba760))
+
 ## [1.12.3](https://github.com/tibrezus/harmostes/compare/v1.12.2...v1.12.3) (2026-12-09)
 
 

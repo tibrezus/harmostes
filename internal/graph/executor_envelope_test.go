@@ -2,6 +2,9 @@ package graph
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -312,5 +315,52 @@ func TestSynthesizeEnvelopeCarriesDuration(t *testing.T) {
 	zero := e.synthesizeEnvelope("gate", "gate", nr, 0)
 	if zero.DurationMs != 0 {
 		t.Errorf("zero duration should stay zero (omitempty), got %d", zero.DurationMs)
+	}
+}
+
+// ── the whole span, in one test: plugin script → graph → NodeEnvelopes ───────
+// WHY: the #98 fork-health premise ("the attempt timeline is where lag/drift/
+// lockstep are read") was FALSE for plugin nodes even though every PART was
+// individually true: the plugin parsed event into NodeOutputs (plugin_executor
+// tests), and the kernel copied an envelope's Payload (envelope tests). The
+// composition — a REAL plugin script running through the REAL GraphExecutor,
+// landing an envelope a worker would persist — was pinned nowhere. Composition
+// tested only at its ends is how the gap shipped. This is that missing span.
+func TestExecute_PluginEventSurvivesIntoPersistedEnvelope(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "fork-sync.sh")
+	// The exact shape the template repo's fork-health.sh emits.
+	if err := os.WriteFile(script, []byte(`#!/bin/sh
+echo '{"changed":true,"artifact":"fork-health-dapr","event":{"lag":{"identity_state":"behind","identity":"v1.18.0"},"lockstep":{"status":"mismatch","vendored_tag":"v1.18.0-rezus.1"}}}'
+`), 0755); err != nil {
+		t.Fatal(err)
+	}
+	plugin := NewPluginExecutor(&fakeResolver{command: "/bin/sh", args: []string{script}})
+	registry := registryWith(map[string]NodeExecutor{"plugin": plugin})
+	g := v1alpha1.GraphSpec{Nodes: []v1alpha1.NodeSpec{{
+		ID: "prepare", Type: "plugin", Config: mustJSON(t, PluginNodeConfig{Name: "fork-sync"}),
+	}}}
+
+	e := NewGraphExecutor(registry, nil, WithRunID("run-1033"))
+	result, err := e.Execute(context.Background(), g, "fork-health-span")
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	env, ok := result.NodeEnvelopes["prepare"]
+	if !ok {
+		t.Fatal("no envelope for the plugin node: nothing for a worker to persist")
+	}
+	if len(env.Payload) == 0 || string(env.Payload) == "null" {
+		t.Fatalf("envelope payload empty — event lost across the seam: %+v", env)
+	}
+	// The consumer's exact read (the shape internal/ui would decode).
+	var p map[string]any
+	if err := json.Unmarshal(env.Payload, &p); err != nil {
+		t.Fatalf("payload is not JSON: %v", err)
+	}
+	lag, _ := p["lag"].(map[string]any)
+	ls, _ := p["lockstep"].(map[string]any)
+	if lag == nil || lag["identity_state"] != "behind" || ls == nil || ls["status"] != "mismatch" {
+		t.Errorf("fork-health axes not readable from the persisted envelope: %v", p)
 	}
 }

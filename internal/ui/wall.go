@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	v1alpha1 "github.com/tibrezus/harmostes/api/v1alpha1"
@@ -47,6 +48,25 @@ const wallUngrouped = "other workflows"
 // record). The old workflow-level cache (usage:last hydration) is gone: it
 // painted one session's numbers onto every payload-less row of the
 // workflow — six queued PRs showing identical tokens (user-reported).
+// wallHealth is one subject's fork-sync health, decoded from its latest
+// PLUGIN envelope that carries a fork-health block (lag / drift / lockstep).
+// WHY a struct and not the raw payload: the attempt ledger's Summary column
+// already carries the plugin's whole stdout line VERBATIM, so raw JSON is
+// reachable but is NOT a view — making the operator parse it would defeat
+// the point. This projects the three axes onto the wall's own chip
+// vocabulary. NOTHING renders when the record says nothing.
+type wallHealth struct {
+	// State IS the chip CLASS (ok | warn | fail | neutral). The projection from
+	// meaning to paint class happens HERE, in Go, where diverging from the
+	// template's chip vocabulary fails a test — not in the template, where it
+	// would fail only as an unstyled span on a live page.
+	State  string // ok | warn | fail | neutral
+	Lag    string // upstream identity lag, plus delta-trunk commits
+	Drift  string // "1 patch signature lost"
+	Lock   string // lockstep state (in step | MISMATCH | unreleased-pending…)
+	Detail string // tooltip: the identities themselves, verbatim
+}
+
 type wallUsage struct {
 	Model        string
 	InputTokens  int
@@ -69,6 +89,13 @@ type wallGroup struct {
 	LastActivity string // relative ("3m ago")
 	LastRunURL   string
 	Usage        *wallUsage
+	// Health is this subject's fork-sync record when its latest attempt's
+	// plugin envelope carries one (forgejo-monorepo#98 acceptance: lag/drift/
+	// unreleased visible in ONE place). Rendered as a SECOND LINE in the
+	// subject cell (the Hold pattern), NOT a column: a column would cost
+	// every pr-review row an em-dash to serve the few fork rows that have
+	// the data.
+	Health *wallHealth
 	// Live columns (in-flight groups only): what is executing right now
 	// and since when — the wall answers "where is it" without a click.
 	CurrentNode string
@@ -250,6 +277,186 @@ func usageFromAttempt(att *v1alpha1.Attempt) *wallUsage {
 	return &wallUsage{Model: p.Model, InputTokens: p.Usage.Input, OutputTokens: p.Usage.Output, Turns: p.Turns}
 }
 
+// forkHealthFromAttempt decodes the fork-health axes an ATTEMPT carries into
+// the wall's vocabulary. Same selection rule as usageFromAttempt (newest
+// envelope wins): a retried or multi-node run's LAST record is the one that
+// describes the fork as it now stands.
+//
+// The axes ride the payload's TOP level — the plugin's "event" map is hoisted
+// by the kernel's envelope seam (internal/graph/plugin_executor.go), so a
+// decoder looking under an "event" key would find NOTHING and the wall would
+// show silence for a fork that is genuinely drifting.
+//
+// THREE polarity rules, all the EMITTER's, none invented here:
+//   - lockstep "unknown" is NEUTRAL-to-warn — a registry outage is not drift,
+//     and the words must say which (an operator who cannot tell them apart
+//     will dismiss the whole channel);
+//   - "not-configured" is NO DATA, not a state worth rendering;
+//   - a record with no axes yields nil, so silence stays silence.
+func forkHealthFromAttempt(att *v1alpha1.Attempt) *wallHealth {
+	if att == nil {
+		return nil
+	}
+	type block struct {
+		Lag *struct {
+			IdentityState string   `json:"identity_state"`
+			Identity      string   `json:"identity"`
+			RemoteLatest  string   `json:"remote_latest"`
+			TrunkPending  *int     `json:"trunk_commits_pending"`
+			RowsBehind    []string `json:"rows_behind"`
+		} `json:"lag"`
+		Drift *struct {
+			SignaturesLost []string `json:"signatures_lost"`
+		} `json:"drift"`
+		Lockstep *struct {
+			Status        string `json:"status"`
+			VendoredTag   string `json:"vendored_tag"`
+			FleetImageTag string `json:"fleet_image_tag"`
+		} `json:"lockstep"`
+	}
+	var best *block
+	bestAt := time.Time{}
+	for i := range att.Status.NodeResults {
+		env := &att.Status.NodeResults[i]
+		if env.Payload == nil {
+			continue
+		}
+		var p block
+		if err := json.Unmarshal(env.Payload, &p); err != nil {
+			continue
+		}
+		// an envelope with no fork-health block is simply not a health record
+		// (agent envelopes, other plugins) — and must not mask an earlier one.
+		if p.Lag == nil && p.Drift == nil && p.Lockstep == nil {
+			continue
+		}
+		if best == nil || env.ProducedAt.After(bestAt) {
+			best, bestAt = &p, env.ProducedAt.Time
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	h := wallHealth{}
+	state := "neutral"
+	detail := []string{}
+	if l := best.Lockstep; l != nil {
+		h.Detail = l.Status
+		switch l.Status {
+		case "lockstep":
+			state = "ok"
+			h.Lock = "in step"
+			detail = append(detail, "lockstep ok: vendored "+l.VendoredTag+" ↔ fleet "+l.FleetImageTag)
+		case "mismatch":
+			state = "fail"
+			h.Lock = "lockstep MISMATCH"
+			detail = append(detail, "vendored "+l.VendoredTag+" vs fleet "+l.FleetImageTag)
+		case "unreleased-pending":
+			// owes its release CUT: pending clears on the next release, so
+			// WARN — calling it failed would misread a normal inter-release
+			// window as a breakage.
+			state = "warn"
+			h.Lock = "unreleased-pending"
+			detail = append(detail, "release line carries no -rezus tag yet")
+			if l.FleetImageTag != "" {
+				detail = append(detail, "fleet consumes "+l.FleetImageTag)
+			}
+		case "unknown":
+			state = "warn"
+			h.Lock = "lockstep unknown (registry unreachable)"
+		default:
+			// "not-configured" and anything unrecognised: NO state rendered.
+		}
+	}
+	if lg := best.Lag; lg != nil {
+		if lg.IdentityState == "behind" {
+			if state == "neutral" {
+				state = "warn"
+			}
+			h.Lag = "upstream " + orDash(lg.Identity) + " → " + orDash(lg.RemoteLatest)
+			detail = append(detail, h.Lag)
+		} else if lg.IdentityState == "exact" && state == "neutral" {
+			h.Lag = "upstream in step"
+			detail = append(detail, h.Lag)
+		}
+		if n := nz(lg.TrunkPending); n > 0 {
+			h.Lag = joinNonEmpty(h.Lag, fmt.Sprintf("%d commits on the delta trunk", n))
+			detail = append(detail, h.Lag)
+		}
+		if len(lg.RowsBehind) > 0 {
+			detail = append(detail, strings.Join(lg.RowsBehind, " · ")+" behind")
+		}
+	}
+	if dr := best.Drift; dr != nil {
+		if n := len(dr.SignaturesLost); n > 0 {
+			// a declared patch signature lost on the line is the divergence
+			// class that ships a release MISSING A FEATURE — the strongest of
+			// the three, so it wins the state even over a healthy lockstep.
+			state = "fail"
+			h.Drift = fmt.Sprintf("%d patch signature%s lost", n, plural(n))
+			detail = append(detail, strings.Join(dr.SignaturesLost, ", "))
+		}
+	}
+	if h.Lag == "" && h.Drift == "" && h.Lock == "" {
+		return nil // the record said nothing: silence, not a chip
+	}
+	h.State = state
+	h.Detail = strings.Join(dedupe(detail), " · ")
+	return &h
+}
+
+// orDash / nz / plural / joinNonEmpty / dedupe keep a rendered cell honest:
+// an empty axis must render as NOTHING, never as "" or 0, which would read
+// as a real value. Local to this projection on purpose — they exist for that
+// and for nothing else.
+func orDash(v string) string {
+	if v == "" {
+		return "—"
+	}
+	return v
+}
+func nz(v *int) int {
+	if v == nil {
+		return 0
+	}
+	return *v
+}
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+func joinNonEmpty(a, b string) string {
+	if a == "" {
+		return b
+	}
+	if b == "" {
+		return a
+	}
+	return a + ", " + b
+}
+func dedupe(parts []string) []string {
+	out := []string{}
+	for _, p := range parts {
+		if p == "" {
+			continue
+		}
+		if !containsStr(out, p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+func containsStr(haystack []string, needle string) bool {
+	for _, h := range haystack {
+		if h == needle {
+			return true
+		}
+	}
+	return false
+}
+
 // handleWall renders the live wall page (the `/` surface).
 func (s *Server) handleWall(w http.ResponseWriter, r *http.Request) {
 	// Only match exact "/" — Go 1.22 mux matches subtree for "/", and the
@@ -380,6 +587,8 @@ func (s *Server) wallSections(r *http.Request, owner string) ([]wallSection, int
 		// identical tokens). A queued row with no payload of its own shows
 		// an em-dash — honest, and the hold line below tells the real story.
 		wg.Usage = usageFromAttempt(byName[g.LatestAttempt])
+		// #98: the same attempt's PLUGIN envelope carries its health.
+		wg.Health = forkHealthFromAttempt(byName[g.LatestAttempt])
 		// The chip qualification (first glance) + the note (the story).
 		wg.Cause = g.HoldCause
 		// THIS row's attempt progress: the strip lives on the subject

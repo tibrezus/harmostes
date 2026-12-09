@@ -1891,6 +1891,29 @@ code, pre {
 	font-size: 0.7rem;
 	white-space: nowrap;
 }
+/* Fork-sync health (#98 phase 3): the second line under a fork subject's
+   name — lag / drift / lockstep as decoded from that attempt's plugin
+   envelope. Same shape discipline as .wall-hold: small, muted, WRAPPING.
+   The chip itself carries the paint (state at a glance); the trailing
+   text is the evidence, and the title attribute carries the identities.
+   white-space: normal for the same reason as .wall-hold — dense tables
+   nowrap their cells, and "vendored v17.0.1-rezus.2 vs fleet 18.0.0-…"
+   clipped to one line is the part an operator needs to read. */
+.wall-health {
+	margin-top: 0.25rem;
+	max-width: 30rem;
+	font-size: 0.72rem;
+	line-height: 1.35;
+	color: var(--fg-muted);
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+.wall-health-lag {
+	color: var(--fg-muted);
+}
+.wall-health .chip {
+	font-size: 0.7rem;
+}
 .rg-timing-bar.rg-state-pending {
 	fill: var(--ds-border);
 }

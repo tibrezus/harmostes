@@ -64,6 +64,7 @@
 						<td>
 							<a href="{{$g.LastRunURL}}" data-testid="wall-card-title">{{if $g.IsReview}}<strong>{{$g.Subject}}</strong>{{else}}<span class="ids">{{$g.Subject}}</span>{{end}}</a>
 							{{if $g.HeadSHA}} <span class="ids" style="color:var(--fg-muted)">{{$g.HeadSHA}}</span>{{end}}
+							{{if $g.Health}}<div class="wall-health" data-testid="wall-health" title="{{$g.Health.Detail}}"><span class="chip chip--{{$g.Health.State}}">{{if $g.Health.Drift}}{{$g.Health.Drift}}{{else if $g.Health.Lock}}{{$g.Health.Lock}}{{else}}{{$g.Health.Lag}}{{end}}</span>{{if $g.Health.Lag}} <span class="wall-health-lag">{{$g.Health.Lag}}</span>{{end}}</div>{{end}}
 						</td>
 						<td data-testid="wall-current">{{if $g.CurrentNode}}<span class="ids">{{$g.CurrentNode}}</span> <span style="color:var(--fg-muted)">{{$g.Elapsed}}</span>{{else}}<span style="color:var(--fg-muted)">—</span>{{end}}</td>
 						<td class="num">{{$g.Count}}</td>

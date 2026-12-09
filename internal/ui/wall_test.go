@@ -138,6 +138,168 @@ func TestWallUsageIsPerSubjectOrNothing(t *testing.T) {
 	}
 }
 
+// forkHealthFromAttempt — the #98 phase 3 projection: a plugin envelope
+// carrying lag/drift/lockstep must become a readable line on the subject
+// row, with the EMITTER's polarity preserved (an unconfigured axis and a
+// registry outage are NOT drift; "unreleased-pending" is a pending state,
+// not a failure). These are the rules that make the wall trustworthy — a
+// chip that lies is worse than no chip, because an operator who has
+// learned to discount it stops reading the whole channel.
+func TestWallForkHealthRendersWithEmitterPolarity(t *testing.T) {
+	cases := []struct {
+		name     string
+		payload  string
+		wantText string // must appear
+		wantChip string // chip class the state must paint
+		wantNot  string // must NOT appear
+	}{
+		{"mismatch is the loud case",
+			`{"lockstep":{"status":"mismatch","vendored_tag":"v17.0.1-rezus.2","fleet_image_tag":"18.0.0-dev.000001"}}`,
+			"lockstep MISMATCH", "chip--fail", ""},
+		{"in step is quiet-positive",
+			`{"lockstep":{"status":"lockstep","vendored_tag":"v17.0.2-rezus.1","fleet_image_tag":"17.0.2-dev.000123"}}`,
+			"in step", "chip--ok", "MISMATCH"},
+		{"unreleased-pending is a pending, not a failure",
+			`{"lockstep":{"status":"unreleased-pending","vendored_tag":"","fleet_image_tag":"17.0.2-dev.000123"}}`,
+			"unreleased-pending", "chip--warn", "chip--fail"},
+		{"a registry outage is not drift",
+			`{"lockstep":{"status":"unknown","vendored_tag":"v17.0.2-rezus.1","fleet_image_tag":""}}`,
+			"registry unreachable", "chip--warn", "MISMATCH"},
+		{"lost patch signature wins the state",
+			`{"drift":{"signatures_lost":["services/pull/merge.go"]},"lockstep":{"status":"lockstep"}}`,
+			"1 patch signature lost", "chip--fail", ""},
+		{"lag alone is worth a line, and is a warn",
+			`{"lag":{"identity_state":"behind","identity":"v17.0.1","remote_latest":"v17.0.2","trunk_commits_pending":7}}`,
+			"upstream v17.0.1 → v17.0.2", "chip--warn", "0 commits"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			att := wallReviewAttempt("attempt-pr-review-h-1", "pr-review-h")
+			att.Status.NodeResults = []v1alpha1.NodeResultEnvelope{{
+				NodeID: "prepare", Status: "ok",
+				Payload: json.RawMessage(c.payload),
+			}}
+			// goquery on the rendered page: assert the chip's class ON THE
+			// HEALTH ELEMENT ITSELF. A bare contains() would pass on any
+			// unrelated chip--ok elsewhere on the wall — the exact polarity
+			// leak these cases exist to catch.
+			doc := wallDoc(t, att)
+			line := doc.Find(`[data-testid="wall-health"]`)
+			if line.Length() == 0 {
+				t.Error("no health line rendered for " + c.payload)
+			}
+			if !strings.Contains(line.Text(), c.wantText) {
+				t.Errorf("health line lacks %q (got: %s)", c.wantText, line.Text())
+			}
+			if line.Find(`span.`+c.wantChip).Length() == 0 {
+				t.Errorf("health chip is not %s", c.wantChip)
+			}
+			if c.wantNot != "" && strings.Contains(line.Text(), c.wantNot) {
+				t.Errorf("polarity leak: %q in the health line for %s", c.wantNot, c.payload)
+			}
+			body := wallBody(t, att)
+			// the identities ride the title attribute: a line that says
+			// "MISMATCH" without saying WHICH TWO TAGS differ is not actionable.
+			if c.wantText == "lockstep MISMATCH" {
+				if !strings.Contains(body, "v17.0.1-rezus.2") || !strings.Contains(body, "18.0.0-dev.000001") {
+					t.Error("mismatch line lacks the two tags that made it a mismatch")
+				}
+			}
+		})
+	}
+
+	t.Run("an unconfigured def renders NOTHING", func(t *testing.T) {
+		// lockstep not-configured + no drift + no lag = the record said
+		// nothing. Rendering "not-configured" down every fork row would be
+		// noise that trains the operator to ignore the column.
+		att := wallReviewAttempt("attempt-pr-review-n-1", "pr-review-n")
+		att.Status.NodeResults = []v1alpha1.NodeResultEnvelope{{
+			NodeID: "prepare", Status: "ok",
+			Payload: json.RawMessage(`{"lockstep":{"status":"not-configured","vendored_tag":"","fleet_image_tag":""}}`),
+		}}
+		if strings.Contains(wallBody(t, att), "wall-health") {
+			t.Error("an unconfigured health record rendered a chip")
+		}
+	})
+
+	t.Run("an agent envelope does not become a health line", func(t *testing.T) {
+		// Selection must SKIP envelopes with no health block rather than
+		// treating "no axes" as a rendered state — the usage payload case.
+		att := wallReviewAttempt("attempt-pr-review-a-1", "pr-review-a")
+		att.Status.NodeResults = []v1alpha1.NodeResultEnvelope{{
+			NodeID: "agent", Status: "ok",
+			Payload: json.RawMessage(`{"usage":{"input":10,"output":2},"model":"demo/m","turns":1}`),
+		}}
+		if strings.Contains(wallBody(t, att), "wall-health") {
+			t.Error("an agent envelope produced a health line")
+		}
+	})
+
+	t.Run("the newest record wins", func(t *testing.T) {
+		// A retried run: the FIRST attempt mismatched, the walk that
+		// converged is in step. Showing the stale one would leave a fork
+		// that is healthy looking broken forever.
+		att := wallReviewAttempt("attempt-pr-review-r-1", "pr-review-r")
+		now := time.Now()
+		att.Status.NodeResults = []v1alpha1.NodeResultEnvelope{
+			{NodeID: "prepare", Status: "ok",
+				ProducedAt: metav1.NewTime(now.Add(-time.Hour)),
+				Payload:    json.RawMessage(`{"lockstep":{"status":"mismatch","vendored_tag":"v1","fleet_image_tag":"v9"}}`)},
+			{NodeID: "prepare", Status: "ok",
+				ProducedAt: metav1.NewTime(now),
+				Payload:    json.RawMessage(`{"lockstep":{"status":"lockstep","vendored_tag":"v17.0.2-rezus.1","fleet_image_tag":"17.0.2-dev.1"}}`)},
+		}
+		body := wallBody(t, att)
+		if strings.Contains(body, "MISMATCH") {
+			t.Error("the stale (earlier) record won — newest must win")
+		}
+		if !strings.Contains(body, "in step") {
+			t.Error("the newest record did not render")
+		}
+	})
+}
+
+// wallDoc — GET / and parse it, for the assertions that must be scoped
+// to one element (a page-wide contains() cannot tell which chip leaked).
+func wallDoc(t *testing.T, atts ...*v1alpha1.Attempt) *goquery.Document {
+	t.Helper()
+	objs := make([]runtime.Object, 0, len(atts))
+	for _, a := range atts {
+		objs = append(objs, a)
+	}
+	s := wallTestServer(t, objs...)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("X-Authentik-Username", "alice")
+	rec := httptest.NewRecorder()
+	s.Routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / status = %d", rec.Code)
+	}
+	doc, err := goquery.NewDocumentFromReader(rec.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+// wallBody — GET / for one attempt, as the other wall tests do. Extracted
+// ONLY because this test's table drives it ten times.
+func wallBody(t *testing.T, atts ...*v1alpha1.Attempt) string {
+	t.Helper()
+	// the wall server takes runtime.Object values; a []*Attempt does not
+	// spread into that parameter, so the list is built explicitly.
+	objs := make([]runtime.Object, 0, len(atts))
+	for _, a := range atts {
+		objs = append(objs, a)
+	}
+	s := wallTestServer(t, objs...)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("X-Authentik-Username", "alice")
+	rec := httptest.NewRecorder()
+	s.Routes().ServeHTTP(rec, req)
+	return rec.Body.String()
+}
+
 // The wall stream re-renders on lifecycle events and never touches the
 // state store (cache-only fragments).
 func TestWallSSEReRendersOnEvent(t *testing.T) {

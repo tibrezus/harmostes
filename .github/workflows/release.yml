@@ -147,10 +147,13 @@ jobs:
 
       - name: Publish npm rail (platforms first, main LAST; sha256-verified)
         env:
+          # NPM_TOKEN is OPTIONAL: with it absent, npm performs the OIDC
+          # exchange itself (trusted publishing) using the ACTIONS_ID_TOKEN_*
+          # vars GitHub injects — the id-token: write permission above is
+          # what makes that possible, and --provenance rides the same identity.
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          # CI's GitHub OIDC identity is what --provenance attests
           CI: "true"
         run: bash .github/scripts/publish-npm.sh
 
@@ -158,9 +161,13 @@ jobs:
       # coordinates published above, so it runs strictly after them.
       # mcp-publisher pins to a release (their CI guidance pins the version
       # and verifies its Sigstore bundle; do NOT use releases/latest).
+      # Auth is the SAME OIDC identity as npm (the job's id-token: write):
+      # `mcp-publisher login github-oidc` exchanges ACTIONS_ID_TOKEN_* with
+      # the registry — no MCP token secret exists to store or leak. (An
+      # earlier draft passed MCP_GITHUB_TOKEN with `publish --token`: the
+      # tool has no such flag, and publish refuses without a prior login —
+      # verified against the pinned binary itself.)
       - name: Publish MCP Registry listing
-        env:
-          MCP_GITHUB_TOKEN: ${{ secrets.MCP_GITHUB_TOKEN }}
         run: bash .github/scripts/publish-mcp-registry.sh
 
   snapshot:

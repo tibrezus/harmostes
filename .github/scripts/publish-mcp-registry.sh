@@ -16,7 +16,12 @@ MCP_PUBLISHER_VERSION="${MCP_PUBLISHER_VERSION:-v1.8.23}"
 MCP_PUBLISHER_SHA256="${MCP_PUBLISHER_SHA256:-d338561760933e87af6dfce4673b0b9e76d2bb7b954f8d090a9285a77a2d449c}"
 VER="${GITHUB_REF_NAME#v}"
 
-[ -n "${MCP_GITHUB_TOKEN:-}" ] || { echo "::error::MCP_GITHUB_TOKEN is not set" >&2; exit 1; }
+# Auth: this runs inside the release job, which holds the Actions OIDC
+# identity. mcp-publisher exchanges it directly (`login github-oidc` reads
+# ACTIONS_ID_TOKEN_REQUEST_URL/TOKEN that GitHub injects) — NO long-lived
+# MCP token secret. Verified against the tool itself: `publish` takes only
+# a server.json path (NO --token flag exists), and it refuses without a
+# prior login.
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -55,10 +60,11 @@ grep -q "@tibrezus/harmostes@${VER}" "$TMP/server.json" || { echo "::error::npm 
 # namespace needs Owner + read:org on the token. Our name is the personal
 # namespace form, matching package.json's mcpName exactly (the registry
 # cross-checks them — a mismatch is a validation failure, not a warning).
-# `--token` reads the PAT from the environment the registry documents.
+# login, then publish. The positional is the server.json path (NOT --path).
 cd "$TMP"
-"$MP" publish --token "$MCP_GITHUB_TOKEN" --path server.json 2>&1 | tee "$TMP/publish.log"
-grep -qiE "published|success|already" "$TMP/publish.log" || {
+"$MP" login github-oidc 2>&1 | tee "$TMP/login.log"
+"$MP" publish server.json 2>&1 | tee "$TMP/publish.log"
+grep -qiE "published|success|already|updated" "$TMP/publish.log" || {
   echo "::error::mcp-publisher did not report success" >&2; exit 1
 }
 echo "MCP Registry listing published: io.github.tibrezus/harmostes@${VER}"

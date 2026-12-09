@@ -108,6 +108,14 @@ NPM
 chmod +x "$FIX/bin/curl" "$FIX/bin/npm"
 export PATH="$FIX/bin:$PATH"
 
+run_pub_authless() { # SKIP_AUTH off: exercises the auth block itself
+  # regenerate checksums FIRST: CORRUPT=/DROP= are set per-scenario, and a
+  # fixture-time snapshot would make both knobs test nothing.
+  write_checksums
+  ( cd "$REPO_ROOT"
+    GITHUB_REF_NAME="$TAG" GITHUB_REPOSITORY="tibrezus/harmostes"     NPM_BIN=npm PUBLISH_FLAG=""     PUBLISH_LOG="$FIX/log-auth.txt"     bash "$PUB" 2>&1 ) || true
+}
+
 run_pub() {
   # regenerate checksums FIRST: CORRUPT=/DROP= are set per-scenario, and a
   # fixture-time snapshot would make both knobs test nothing.
@@ -171,7 +179,23 @@ else
   bad "retry converge: $(cat "$FIX/log.txt")"
 fi
 
-# ── 6. static invariant: main's deps == platform names == shim suffix rule ──
+# ── 6. auth modes: trusted publishing is the DEFAULT, token is the fallback ──
+# Requiring NPM_TOKEN (the first draft of this script) kept a long-lived
+# credential alive and foreclosed npm's current standard: with the job's
+# id-token: write, npm exchanges the GitHub OIDC identity itself. Both arms
+# must be reachable and neither may silently pick the weaker one.
+out="$(run_pub_authless)"
+check "no token → trusted publishing path" "auth: trusted publishing" "$out"
+out="$(NPM_TOKEN=fake-token run_pub_authless)"
+check "token present → legacy token path" "auth: NPM_TOKEN present" "$out"
+# the token arm must not ALSO claim OIDC (one auth mode per run, stated)
+if [ "$(NPM_TOKEN=fake-token run_pub_authless | grep -c "auth:")" = "1" ]; then
+  ok "exactly one auth mode reported"
+else
+  bad "auth mode ambiguous"
+fi
+
+# ── 6b. static invariant: main's deps == platform names == shim suffix rule ──
 # the shim resolves `@tibrezus/harmostes-${platform}-${arch}`; the main package
 # must declare EXACTLY those coordinates and the template must produce them.
 # Three files, one contract — drift here ships packages the shim can never

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.1](https://github.com/tibrezus/harmostes/compare/v1.12.0...v1.12.1) (2026-12-09)
+
+
+### Features
+
+* **release:** npm rail for the MCP surface — platform packages, shim, registry listing ([#1021](https://github.com/tibrezus/harmostes/issues/1021)) ([33c3b76](https://github.com/tibrezus/harmostes/commit/33c3b76d962969a07695a7e254c0683c5bb77649))
+
 ## [1.12.0](https://github.com/tibrezus/harmostes/compare/v1.11.29...v1.12.0) (2026-12-08)
 
 

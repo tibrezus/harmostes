@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.2](https://github.com/tibrezus/harmostes/compare/v1.12.1...v1.12.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** authenticate skills-freshness's git push — the bump bot has failed every day since 2026-11-08 ([#1024](https://github.com/tibrezus/harmostes/issues/1024)) ([e11c61c](https://github.com/tibrezus/harmostes/commit/e11c61c0d7b8b0ef35130c65beecdd624026c838)), closes [#1023](https://github.com/tibrezus/harmostes/issues/1023)
+
 ## [1.12.1](https://github.com/tibrezus/harmostes/compare/v1.12.0...v1.12.1) (2026-12-09)
 
 

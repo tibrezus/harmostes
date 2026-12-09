@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.7](https://github.com/tibrezus/harmostes/compare/v1.12.6...v1.12.7) (2026-12-09)
+
+
+### Features
+
+* **ui:** the wall renders each fork's sync health — lag, drift, lockstep ([#98](https://github.com/tibrezus/harmostes/issues/98) phase 3) ([#1040](https://github.com/tibrezus/harmostes/issues/1040)) ([4d61dad](https://github.com/tibrezus/harmostes/commit/4d61dad558284742e1f7187064ce1cc01a92525b))
+
 ## [1.12.6](https://github.com/tibrezus/harmostes/compare/v1.12.5...v1.12.6) (2026-12-09)
 
 

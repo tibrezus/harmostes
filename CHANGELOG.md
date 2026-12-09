@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.3](https://github.com/tibrezus/harmostes/compare/v1.12.2...v1.12.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ci:** decouple the golden fixture from the production skills pin — every skills bump was a 3-artefact change the bot never made ([#1027](https://github.com/tibrezus/harmostes/issues/1027)) ([#1029](https://github.com/tibrezus/harmostes/issues/1029)) ([83711c3](https://github.com/tibrezus/harmostes/commit/83711c3b7173b34668e557a0eeee9a0c99bed4e7))
+
 ## [1.12.2](https://github.com/tibrezus/harmostes/compare/v1.12.1...v1.12.2) (2026-12-09)
 
 

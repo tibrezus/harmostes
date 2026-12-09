@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.5](https://github.com/tibrezus/harmostes/compare/v1.12.4...v1.12.5) (2026-12-09)
+
+
+### Bug Fixes
+
+* **release:** npm trusted publishing is the default; NPM_TOKEN is the fallback ([#1019](https://github.com/tibrezus/harmostes/issues/1019)) ([#1028](https://github.com/tibrezus/harmostes/issues/1028)) ([9e8cdbf](https://github.com/tibrezus/harmostes/commit/9e8cdbf21ea0ad4bd1ef41ad7de920787850002a))
+
 ## [1.12.4](https://github.com/tibrezus/harmostes/compare/v1.12.3...v1.12.4) (2026-12-09)
 
 

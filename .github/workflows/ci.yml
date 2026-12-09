@@ -551,10 +551,19 @@ jobs:
           # boundary check exists to catch; making it BLOCKING is what
           # forces the two pins to move together.
           AGENTS_SHA="$(git rev-parse HEAD:.agents)"
-          REV="$(helm template harmostes chart/ -f chart/ci/golden-values.yaml --set namespace=harmostes             | grep -A1 'HARMOSTES_SKILLS_REV' | grep -oE '[0-9a-f]{40}' | head -1)"
+          # #1027: read the REAL artefact, not a render of the golden fixture.
+          # The fixture's skills block is now FICTIONAL on purpose (the byte
+          # golden must not carry the fleet's live served-skills SHA — that
+          # coupling made every pin bump a THREE-artefact change and broke every
+          # bump PR on the golden gate). This step owns COHERENCE only; the
+          # 40-hex pin SHAPE is already owned by Go's TestSkillsRevPinIsFullShaOr
+          # empty (internal/k8s/job_test.go), which reads the same file — one
+          # purpose, one home.
+          REV="$(sed -n 's/^  rev: "\([0-9a-f]\{40\}\)"$/\1/p' chart/values.yaml)"
           if [ -z "$REV" ]; then
-            # empty rev = track default branch — allowed only if the submodule does too (it cannot; pin it)
-            echo "::error::skills.rev renders empty (track-default) — the served supply chain must be pinned"; exit 1
+            # empty/absent rev = track the default branch — allowed only if the
+            # submodule does too (it cannot; pin it)
+            echo "::error::chart/values.yaml skills.rev is not a 40-char SHA (missing or empty = track-default) — the served supply chain must be pinned"; exit 1
           fi
           if [ "$AGENTS_SHA" != "$REV" ]; then
             echo "::error::skills.rev ($REV) != .agents pin ($AGENTS_SHA) — served and dev skill copies diverge; bump both together"; exit 1

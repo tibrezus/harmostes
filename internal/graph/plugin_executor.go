@@ -171,6 +171,11 @@ func (e *PluginExecutor) Execute(ctx context.Context, node v1alpha1.NodeSpec, en
 			Status:   StatusSkipped,
 			Outputs:  outputs,
 			Feedback: out,
+			// A skipped plugin keeps its payload on purpose: the no-op run
+			// (a weekly dead-man's-switch sync, a fork with nothing to merge)
+			// is where its health matters MOST — an owed release cut is
+			// visible ONLY there.
+			Envelope: pluginEventEnvelope(res.Event),
 		}, nil
 	}
 
@@ -189,7 +194,39 @@ func (e *PluginExecutor) Execute(ctx context.Context, node v1alpha1.NodeSpec, en
 		Status:   StatusGreen,
 		Outputs:  outputs,
 		Feedback: out,
+		Envelope: pluginEventEnvelope(res.Event),
 	}, nil
+}
+
+// pluginEventEnvelope rides the plugin's event map onto the Node Result
+// Envelope PAYLOAD (ADR-0004), the same seam agent nodes already use (
+// agent_executor.go:214 Envelope.Payload -> wall.go's usageFromAttempt), so
+// the Attempt CR — not only the in-run graph — carries plugin data.
+//
+// Before this, event reached NodeOutputs (downstream nodes + edge conditions)
+// and NOTHING further: synthesizeEnvelope keeps Summary/Artifacts/Claims/Payload
+// /References from an executor envelope, and the plugin executor provided none,
+// so plugin event data was dropped before the Attempt write. A consumer reading
+// the attempt timeline — a fork-health lag/drift/lockstep view (forgejo-monorepo
+// #98 phase 3) — could never render numbers no matter how correct the emitter
+// was.
+//
+// The event fields are copied at the TOP level of the payload (NOT nested
+// under an "event" key): a payload shape the consumer must decode twice is a
+// shape nobody decodes correctly by accident. Nil payload when the plugin
+// emitted no event — an absent record stays absent, never "{}" read as "all
+// healthy".
+func pluginEventEnvelope(event map[string]any) *v1alpha1.NodeResultEnvelope {
+	if len(event) == 0 {
+		return nil
+	}
+	b, err := json.Marshal(event)
+	if err != nil {
+		// The impossible case: never abort a live run over an observability
+		// record (same degradation mustJSONPayload chose).
+		return nil
+	}
+	return &v1alpha1.NodeResultEnvelope{Payload: b}
 }
 
 // envToPluginEnv converts the graph NodeEnv to the existing worker.PluginEnv.

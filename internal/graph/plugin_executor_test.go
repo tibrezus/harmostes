@@ -351,3 +351,89 @@ func TestPluginConfigTimeoutBoundsGraphNativeNode(t *testing.T) {
 		t.Fatalf("status = %q, want failed", result.Status)
 	}
 }
+
+// ── plugin event data must reach the persisted Node Result Envelope ─────────
+// WHY THIS IS A CONTRACT (forgejo-monorepo#98 phase 3): the fork-health emitter
+// (the template repo's fork-health.sh) puts lag / drift / lockstep ONLY in the
+// PluginResult's "event". plugin_executor copied event into NodeOutputs — which
+// feeds DOWNSTREAM nodes and edge conditions — but synthesizeEnvelope keeps
+// only Summary/Artifacts/Claims/Payload/References from an executor envelope,
+// and the plugin executor provided no envelope at all. So plugin event data
+// was DROPPED before the Attempt CR was written: the UI (which reads att.Status
+// .NodeResults) could never render a lag view no matter how correct the emitter
+// was. Agent nodes already ride this seam (agent_executor.go:214 Envelope.
+// Payload -> wall.go's usageFromAttempt); plugins must use the SAME one, not
+// a parallel channel.
+func TestPluginExecutor_PayloadCarriesEventIntoEnvelope(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "health.sh")
+	if err := os.WriteFile(script, []byte(`#!/bin/sh
+echo '{"changed":true,"artifact":"fork-health-dapr","event":{"lag":{"identity_state":"behind","identity":"v1.18.0"},"lockstep":{"status":"mismatch"}}}'
+`), 0755); err != nil {
+		t.Fatal(err)
+	}
+	resolver := &fakeResolver{command: "/bin/sh", args: []string{script}}
+	exec := NewPluginExecutor(resolver)
+	node := v1alpha1.NodeSpec{ID: "sync", Type: "plugin", Config: mustJSON(t, PluginNodeConfig{Name: "fork-sync"})}
+
+	result, err := exec.Execute(context.Background(), node, NodeEnv{Workdir: dir})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if result.Envelope == nil {
+		t.Fatal("plugin node provided no envelope: event data cannot reach the Attempt")
+	}
+	if len(result.Envelope.Payload) == 0 || string(result.Envelope.Payload) == "null" {
+		t.Fatalf("envelope payload empty: %v", result.Envelope.Payload)
+	}
+	var p map[string]any
+	if err := json.Unmarshal(result.Envelope.Payload, &p); err != nil {
+		t.Fatalf("payload is not JSON: %v", err)
+	}
+	lag, _ := p["lag"].(map[string]any)
+	if lag == nil {
+		t.Errorf("payload lost the event's lag axis: %v", p)
+	} else if lag["identity_state"] != "behind" {
+		t.Errorf("lag.identity_state = %v, want behind", lag["identity_state"])
+	}
+	// event rides Payload ONCE — the envelope must not also carry a copy.
+	if _, hasEvent := p["event"]; hasEvent {
+		t.Errorf("payload duplicated the raw event map under its own key")
+	}
+}
+
+// The no-op path (changed=false -> StatusSkipped) is where a fork's health
+// matters MOST: the weekly dead-man's-switch run records nothing else, and an
+// owed release cut is only visible there. A skipped node must keep its
+// envelope for the same reason a green one does.
+func TestPluginExecutor_SkippedPathKeepsEventInEnvelope(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "noop.sh")
+	if err := os.WriteFile(script, []byte(`#!/bin/sh
+echo '{"changed":false,"artifact":"fork-health-signoz","event":{"lag":{"identity_state":"exact","identity":"v0.145.0"},"lockstep":{"status":"lockstep"}}}'
+`), 0755); err != nil {
+		t.Fatal(err)
+	}
+	resolver := &fakeResolver{command: "/bin/sh", args: []string{script}}
+	exec := NewPluginExecutor(resolver)
+	node := v1alpha1.NodeSpec{ID: "sync", Type: "plugin", Config: mustJSON(t, PluginNodeConfig{Name: "fork-sync"})}
+
+	result, err := exec.Execute(context.Background(), node, NodeEnv{Workdir: dir})
+	if err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	if result.Status != StatusSkipped {
+		t.Errorf("status = %q, want skipped", result.Status)
+	}
+	if result.Envelope == nil || len(result.Envelope.Payload) == 0 {
+		t.Fatalf("a skipped plugin dropped its payload: %+v", result.Envelope)
+	}
+	var p map[string]any
+	if err := json.Unmarshal(result.Envelope.Payload, &p); err != nil {
+		t.Fatalf("payload is not JSON: %v", err)
+	}
+	lag, _ := p["lag"].(map[string]any)
+	if lag == nil || lag["identity_state"] != "exact" {
+		t.Errorf("no-op run's health lost: %v", p)
+	}
+}

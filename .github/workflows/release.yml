@@ -111,6 +111,58 @@ jobs:
           tag_name: ${{ github.ref_name }}
           files: harmostes-*.tgz
 
+  # ── npm rail (#1019, ADR-0026): the MCP surface installs via npx ──────────
+  # A SEPARATE job, not more steps in `release`: npm provenance needs the
+  # Actions OIDC identity (id-token: write), and that permission must NOT
+  # widen the image/chart job that never needs it. The step never recompiles:
+  # it downloads THIS release's tarballs (the same bytes), so npm can't ship
+  # something that differs from the GitHub Release. Opt-in until the
+  # credentials exist: NPM_PUBLISH=on only once NPM_TOKEN is provisioned
+  # (the gate is deliberate — an unconfigured secret must not red every
+  # release, and must not half-publish).
+  npm-rail:
+    name: npm rail (platform packages + main)
+    if: github.event.inputs.snapshot != 'true' && vars.NPM_PUBLISH == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write  # npm provenance (SLSA attestations) — publish-only job
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Wait for release assets
+        # this job starts as soon as `release` succeeds; assets exist then
+        # (the release job creates them), so assert rather than sleep:
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${GITHUB_REF_NAME}" \
+            --jq '.assets[].name' | grep -q "harmostes_${GITHUB_REF_NAME#v}_checksums.txt" \
+            || { echo "checksums.txt asset missing on ${GITHUB_REF_NAME}"; exit 1; }
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Publish npm rail (platforms first, main LAST; sha256-verified)
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          # CI's GitHub OIDC identity is what --provenance attests
+          CI: "true"
+        run: bash .github/scripts/publish-npm.sh
+
+      # MCP Registry listing (#1019): metadata only — it points at the npm
+      # coordinates published above, so it runs strictly after them.
+      # mcp-publisher pins to a release (their CI guidance pins the version
+      # and verifies its Sigstore bundle; do NOT use releases/latest).
+      - name: Publish MCP Registry listing
+        env:
+          MCP_GITHUB_TOKEN: ${{ secrets.MCP_GITHUB_TOKEN }}
+        run: bash .github/scripts/publish-mcp-registry.sh
+
   snapshot:
     name: Snapshot Build
     if: github.event.inputs.snapshot == 'true'

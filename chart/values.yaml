@@ -42,7 +42,7 @@ skills:
   # list arrives pre-populated from this playbook's pillar block
   # (#727 follow-up); work it top-down, never rebuild it.
   # Prior: eb296e5 (#726 repository-wiki + #727 pillar-scan sections).
-  rev: "6a1e89359155dea3fc213f2834fab06873cae1ce"
+  rev: "0087551cebba85df5dcd1840b78643fba22e75ef"
   # OPTIONAL access token for the skills repo (the agents repo went private
   # 2026-10-29). Name of an ESO-synced secret (ClusterSecretStore bitwarden;
   # BSM key HARMOSTES_GITHUB_TOKEN) whose key "token" carries a GitHub PAT.

@@ -147,10 +147,13 @@ jobs:
 
       - name: Publish npm rail (platforms first, main LAST; sha256-verified)
         env:
+          # NPM_TOKEN is OPTIONAL: with it absent, npm performs the OIDC
+          # exchange itself (trusted publishing) using the ACTIONS_ID_TOKEN_*
+          # vars GitHub injects — the id-token: write permission above is
+          # what makes that possible, and --provenance rides the same identity.
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          # CI's GitHub OIDC identity is what --provenance attests
           CI: "true"
         run: bash .github/scripts/publish-npm.sh
 

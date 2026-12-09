@@ -31,9 +31,22 @@ PUBLISH_FLAG="${PUBLISH_FLAG:---provenance --access public}"
 
 command -v "$NPM_BIN" >/dev/null || { echo "::error::npm is required" >&2; exit 1; }
 if [ "${SKIP_AUTH:-0}" != "1" ]; then
-  [ -n "${NPM_TOKEN:-}" ] || { echo "::error::NPM_TOKEN is not set" >&2; exit 1; }
-  # auth: npm reads //registry.npmjs.org/:_authToken from the environment
-  "$NPM_BIN" config set //registry.npmjs.org/:_authToken "${NPM_TOKEN}" >/dev/null
+  # Two supported auth modes, preferred in this ORDER:
+  #  1. TRUSTED PUBLISHING (the current npm standard): NO long-lived credential.
+  #     npm exchanges this job's GitHub OIDC identity for an automation token
+  #     at publish time — which is why the npm-rail job carries
+  #     `id-token: write`. Nothing to configure here; it activates when no
+  #     token is present, and provenance attestations ride the same identity.
+  #  2. NPM_TOKEN (legacy automation token) — used only if the operator set
+  #     it, e.g. before trusted publishing is enabled on the package.
+  # Requiring NPM_TOKEN (as this script did) forecloses mode 1 and keeps a
+  # long-lived credential alive for no reason.
+  if [ -n "${NPM_TOKEN:-}" ]; then
+    echo "auth: NPM_TOKEN present (legacy automation token)"
+    "$NPM_BIN" config set //registry.npmjs.org/:_authToken "${NPM_TOKEN}" >/dev/null
+  else
+    echo "auth: trusted publishing (GitHub OIDC — no npm credential in play)"
+  fi
 fi
 
 OUT="$(mktemp -d)"

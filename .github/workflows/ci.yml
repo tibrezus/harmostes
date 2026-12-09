@@ -621,3 +621,23 @@ jobs:
           # version (#923); its discovery + classification contract is pinned
           # against a stub gh here so a change to the gate cannot ship silently.
           bash scripts/tests/release-gate.test.sh
+          # The npm rail (#1019, ADR-0026): its whole correctness is release-asset
+          # integrity (sha256 before packing), publish ORDER (platforms then main
+          # LAST — main is what hosts resolve), transaction (a platform failure
+          # withholds main) and retry convergence. Contract-pinned against
+          # stub curl+npm + the REAL script; plus the static identity invariant
+          # (main's optionalDependencies == platform package names == the shim's
+          # suffix rule) — drift ships packages the shim can never resolve.
+          bash scripts/tests/npm-rail.test.sh
+          # the bin shim is what every installing host RUNS: stdio must pass
+          # through unbuffered (a buffering shim breaks the MCP handshake), argv
+          # must reach the binary, the child's exit code must propagate, and the
+          # missing-binary messages must not lie ("not installed" vs "no binary
+          # published for you" are different fixes).
+          bash scripts/tests/npm-shim.test.sh
+          # MCP Registry metadata (#1019) validated WITHOUT auth at PR time: the
+          # Registry would reject the same document at publish time, AFTER the
+          # npm publish already landed — a listing pointing at nothing. Catches
+          # unknown fields, >100-char description, illegal namespace, and
+          # name/coordinate drift against package.json's mcpName.
+          bash .github/scripts/validate-mcp-registry.sh

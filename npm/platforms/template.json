@@ -1,0 +1,16 @@
+{
+  "name": "@tibrezus/harmostes-__OS__-__NPM_ARCH__",
+  "version": "__TEMPLATE_VERSION__",
+  "description": "harmostes binary for __OS__/__ARCH__ (MCP stdio server + operator CLI)",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tibrezus/harmostes.git"
+  },
+  "os": ["__OS__"],
+  "arch": ["__NPM_ARCH__"],
+  "bin": {
+    "harmostes": "bin/harmostes"
+  },
+  "mcpName": "io.github.tibrezus/harmostes"
+}

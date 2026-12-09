@@ -1,0 +1,24 @@
+{
+  "name": "@tibrezus/harmostes",
+  "version": "0.0.0-replaced-at-publish",
+  "description": "harmostes operator CLI + MCP server (stdio) — one ops core, three surfaces (ADR-0024)",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tibrezus/harmostes.git"
+  },
+  "bin": {
+    "harmostes": "shim.js"
+  },
+  "files": [
+    "shim.js",
+    "README.md"
+  ],
+  "mcpName": "io.github.tibrezus/harmostes",
+  "optionalDependencies": {
+    "@tibrezus/harmostes-linux-x64": "0.0.0-replaced-at-publish",
+    "@tibrezus/harmostes-linux-arm64": "0.0.0-replaced-at-publish",
+    "@tibrezus/harmostes-darwin-x64": "0.0.0-replaced-at-publish",
+    "@tibrezus/harmostes-darwin-arm64": "0.0.0-replaced-at-publish"
+  }
+}

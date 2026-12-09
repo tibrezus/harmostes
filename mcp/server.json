@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tibrezus/harmostes",
+  "title": "harmostes",
+  "description": "Operate the harmostes Kubernetes workflow fleet as MCP tools: workflows, attempts, logs, profiles.",
+  "version": "__TEMPLATE_VERSION__",
+  "websiteUrl": "https://github.com/tibrezus/harmostes",
+  "repository": {
+    "id": "1295513154",
+    "source": "github",
+    "url": "https://github.com/tibrezus/harmostes"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@tibrezus/harmostes@__TEMPLATE_VERSION__",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

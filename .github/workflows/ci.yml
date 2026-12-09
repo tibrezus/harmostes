@@ -331,6 +331,9 @@ jobs:
       - name: Validate workflows against the invariants
         run: python3 .agents/skills/dev-workflow/scripts/ci-conformance.py --repo . --base origin/main
 
+      - name: git-push credential guard (blocking, #1023)
+        run: ./scripts/ci-credential-guard.py
+
   chart:
     name: Helm chart (lint · template)
     runs-on: ubuntu-latest

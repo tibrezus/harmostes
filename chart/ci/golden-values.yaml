@@ -14,6 +14,21 @@
 # out of the golden — they change every release and carry no information.
 namespace: harmostes-ci
 
+# #1027: the fixture pins skills.rev FICTIONALLY. It previously set NO
+# skills block, so the render resolved the PRODUCTION default from chart/values
+# yaml — the golden fixture (which declares itself "deliberately fictional
+# ... can never be mistaken for a real fleet def") silently carried the fleet's
+# live served-skills SHA. Consequence: every skills pin bump had to regenerate
+# the golden (values.yaml + .agents gitlink + golden = THREE artefacts), which
+# the bump bot never did, so every bump PR failed the golden-render gate —
+# and the fleet's served skills sat frozen (#408 item 9). The fixture now owns
+# its own constant, so a deployment pin never touches the byte-level golden again.
+# The coherence gate (ci.yml) compares skills.rev against the .agents gitlink
+# from the real artefacts (chart/values.yaml), not from this render.
+skills:
+  repo: https://github.com/fictional/agents.git   # fixture host, never a real remote
+  rev: "0000000000000000000000000000000000000000"
+
 # Phase 4 (#792): the engine payload + defs ride the template repo / config
 # tier — the chart renders only consumers. The fixture keeps forkMaintenance
 # enabled to exercise the consumer render (mounts + env + resolver).

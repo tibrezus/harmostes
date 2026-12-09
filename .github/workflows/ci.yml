@@ -56,7 +56,7 @@ jobs:
         run: git clone --depth 1 "https://x-access-token:${{ secrets.HARMOSTES_GITHUB_TOKEN }}@github.com/tibrezus/harmostes.wiki.git" wiki
 
       - name: Set up Node (the extensions tier needs >= 22.5 — the worker image ships node:22)
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
 
@@ -263,7 +263,7 @@ jobs:
           cache: true
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm

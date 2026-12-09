@@ -41,9 +41,6 @@ jobs:
       - name: Bump values.skills.rev when agents main moved
         env:
           GH_TOKEN: ${{ secrets.SKILLS_BUMP_TOKEN || secrets.HARMOSTES_GITHUB_TOKEN }}
-          # The agents repo went private 2026-10-29 — the ls-remote needs the
-          # PAT via a credential helper (token never lands in the URL).
-          HARMOSTES_GITHUB_TOKEN: ${{ secrets.HARMOSTES_GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           pinned="$(sed -n 's/^  rev: "\(.*\)"$/\1/p' chart/values.yaml)"
@@ -81,7 +78,19 @@ jobs:
           # the fleet — under strict CC a chore never releases, and the
           # fleet's skills would silently stop rolling.
           git commit -m "fix(skills): bump pinned skills rev to $upstream (values.yaml + .agents gitlink, kept coherent)"
-          git push origin "chore/skills-bump-$upstream"
+          # #1023: this checkout persists NO credentials (persist-credentials:
+          # false above, #838's hygiene fix for the private-submodule clone),
+          # and the agents-main lookup moved to `gh api`, so after #838 nothing
+          # authenticated the PUSH: origin (a public https remote) answers with
+          # a username prompt and git dies on "could not read Username ... No
+          # such device or address" (exit 128) — every scheduled run with a
+          # bump to make failed this way from 2026-11-08 on.
+          # The credential helper idiom ci.yml's submodule init already uses:
+          # GH_TOKEN (the same SKILLS_BUMP_TOKEN that creates this PR, so it
+          # carries contents:write) is read by git's helper shell AT
+          # CREDENTIAL TIME — the token never lands in the remote URL or in
+          # git config, and rotation needs no change here.
+          git -c 'credential.helper=!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f' push origin "chore/skills-bump-$upstream"
           gh pr create \
             --title "fix(skills): bump pinned skills rev to ${upstream:0:7}" \
             --body "Automated bump of \`values.skills.rev\` (#408 item 9): agents main advanced \`${pinned:-<tracking main>}\` → \`$upstream\`.

@@ -551,9 +551,9 @@ spec:
           command: ["sh", "-c", "git clone --depth 1 \"$HARMOSTES_SKILLS_REPO\" /tmp/agents && { [ -z \"$HARMOSTES_SKILLS_REV\" ] || { git -C /tmp/agents fetch --depth 1 origin \"$HARMOSTES_SKILLS_REV\" && git -C /tmp/agents checkout --detach FETCH_HEAD; }; } && mkdir -p /skills && cp -r /tmp/agents/skills/. /skills/ && { echo \"[sync-skills] served skills revision: $(git -C /tmp/agents rev-parse HEAD)\"; (find /skills -name 'SKILL.md' | sort | xargs -r sha256sum > /skills/.manifest) || echo \"[sync-skills] manifest write failed (non-fatal)\"; true; }"]
           env:
             - name: HARMOSTES_SKILLS_REPO
-              value: "https://github.com/tibrezus/agents.git"
+              value: "https://github.com/fictional/agents.git"
             - name: HARMOSTES_SKILLS_REV
-              value: "ae09c5b0fa6c94628a58011105664610b41c8670"
+              value: "0000000000000000000000000000000000000000"
           volumeMounts:
             - name: skills
               mountPath: /skills
@@ -675,11 +675,11 @@ spec:
             # repo the pool's own init container does. Empty = the Go default
             # (internal/k8s.DefaultSkillsRepo — kept equal to values.skills.repo).
             - name: HARMOSTES_SKILLS_REPO
-              value: "https://github.com/tibrezus/agents.git"
+              value: "https://github.com/fictional/agents.git"
             # #408 item 9: the dispatcher passes the pinned rev through so
             # per-Attempt Jobs serve the SAME revision the pool serves.
             - name: HARMOSTES_SKILLS_REV
-              value: "ae09c5b0fa6c94628a58011105664610b41c8670"
+              value: "0000000000000000000000000000000000000000"
             # Skills-repo auth (private agents repo): the dispatcher forwards
             # the ESO-synced secret NAME to BuildJob, which mounts it into
             # each per-Attempt Job's sync-skills init container. Empty =

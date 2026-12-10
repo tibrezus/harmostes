@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.8](https://github.com/tibrezus/harmostes/compare/v1.12.7...v1.12.8) (2026-12-10)
+
+
+### Features
+
+* **ui:** the wall splits lockstep DIRECTION — an alarm and a transient are not the same fact ([#98](https://github.com/tibrezus/harmostes/issues/98) phase 3) ([#1042](https://github.com/tibrezus/harmostes/issues/1042)) ([52583fa](https://github.com/tibrezus/harmostes/commit/52583fae26c8eaf24aa43720729530316e98fed4))
+
 ## [1.12.7](https://github.com/tibrezus/harmostes/compare/v1.12.6...v1.12.7) (2026-12-09)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.9](https://github.com/tibrezus/harmostes/compare/v1.12.8...v1.12.9) (2026-12-10)
+
+
+### Bug Fixes
+
+* **release:** npm provenance rides the OIDC identity — never a fixed flag ([#1044](https://github.com/tibrezus/harmostes/issues/1044)) ([691e7aa](https://github.com/tibrezus/harmostes/commit/691e7aaa4930903fa8c04648bf4363599b934f8f)), closes [#1019](https://github.com/tibrezus/harmostes/issues/1019)
+
 ## [1.12.8](https://github.com/tibrezus/harmostes/compare/v1.12.7...v1.12.8) (2026-12-10)
 
 

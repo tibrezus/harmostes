@@ -27,7 +27,20 @@ REPO="${GITHUB_REPOSITORY:-tibrezus/harmostes}"
 BASE_URL="${BASE_URL:-https://github.com/${REPO}/releases/download/${TAG}}"
 # NPM_BIN lets the contract suite inject a stub npm; real releases use npm.
 NPM_BIN="${NPM_BIN:-npm}"
-PUBLISH_FLAG="${PUBLISH_FLAG:---provenance --access public}"
+# `--provenance` makes npm sign an SLSA statement built from the CI IDENTITY
+# (sigstore.attest). A legacy automation token is NOT an identity, and outside
+# GitHub Actions there is no OIDC identity at all — so provenance is only
+# requested when the Actions OIDC identity is actually present. It is
+# conditional, never a fixed flag string.
+if [ -n "${PUBLISH_FLAG+set}" ] && [ -n "${PUBLISH_FLAG:-}" ]; then
+  : # explicit override (contract suite)
+elif [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -z "${NPM_TOKEN:-}" ]; then
+  PUBLISH_FLAG="--provenance --access public"
+  echo "provenance: on (Actions OIDC identity present)"
+else
+  PUBLISH_FLAG="--access public"
+  echo "provenance: off (no Actions OIDC identity — nothing to attest)"
+fi
 
 command -v "$NPM_BIN" >/dev/null || { echo "::error::npm is required" >&2; exit 1; }
 if [ "${SKIP_AUTH:-0}" != "1" ]; then

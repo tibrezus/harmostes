@@ -101,6 +101,12 @@ if [ "$sub" = "publish" ]; then
   ver="$(node -p "require('./package.json').version")"
   if [ -n "${FAILPKG:-}" ] && [ "$name" = "$FAILPKG" ]; then echo "npm: 403" >&2; exit 1; fi
   printf '%s@%s\n' "$name" "$ver" >> "$PUBLISH_LOG"
+  # flags the REAL script passed. `--provenance` is only meaningful when an
+  # Actions OIDC identity exists (sigstore.attest needs one); a legacy token
+  # is not an identity. Asserting the flag string is what pins that arm.
+  if [ -n "${PUBLISH_FLAGS_LOG:-}" ]; then
+    printf '%s\t%s\n' "$name" "$*" >> "$PUBLISH_FLAGS_LOG"
+  fi
   exit 0
 fi
 exit 0
@@ -113,7 +119,11 @@ run_pub_authless() { # SKIP_AUTH off: exercises the auth block itself
   # fixture-time snapshot would make both knobs test nothing.
   write_checksums
   ( cd "$REPO_ROOT"
-    GITHUB_REF_NAME="$TAG" GITHUB_REPOSITORY="tibrezus/harmostes"     NPM_BIN=npm PUBLISH_FLAG=""     PUBLISH_LOG="$FIX/log-auth.txt"     bash "$PUB" 2>&1 ) || true
+    GITHUB_REF_NAME="$TAG" GITHUB_REPOSITORY="tibrezus/harmostes" \
+    ACTIONS_ID_TOKEN_REQUEST_URL="https://x/actions/runs/1/id" \
+    NPM_BIN=npm PUBLISH_FLAG="" PUBLISH_FLAGS_LOG="$FIX/flags-auth.txt" \
+    PUBLISH_LOG="$FIX/log-auth.txt" \
+    bash "$PUB" 2>&1 ) || true
 }
 
 run_pub() {
@@ -193,6 +203,27 @@ if [ "$(NPM_TOKEN=fake-token run_pub_authless | grep -c "auth:")" = "1" ]; then
   ok "exactly one auth mode reported"
 else
   bad "auth mode ambiguous"
+fi
+
+# provenance rides the SAME identity: `--provenance` makes npm sign an SLSA
+# statement built from the CI identity (sigstore.attest). A legacy automation
+# token is NOT an identity, so requesting provenance there is either a hard
+# npm error or a silently unsigned package. The flag is therefore conditional
+# on the Actions OIDC identity being present — never a fixed flag string.
+rm -f "$FIX/flags-auth.txt"; : > "$FIX/flags-auth.txt"
+out="$(run_pub_authless)"
+if grep -q -- "--provenance" "$FIX/flags-auth.txt"; then
+  ok "OIDC identity present → provenance requested"
+else
+  bad "OIDC identity present must request provenance: $(cat "$FIX/flags-auth.txt")"
+fi
+check "provenance mode stated" "provenance: on" "$out"
+rm -f "$FIX/flags-auth.txt"; : > "$FIX/flags-auth.txt"
+NPM_TOKEN=fake-token run_pub_authless >/dev/null 2>&1
+if grep -q -- "--provenance" "$FIX/flags-auth.txt"; then
+  bad "legacy token must NOT request provenance"
+else
+  ok "legacy token → no provenance (nothing to attest)"
 fi
 
 # ── 6b. static invariant: main's deps == platform names == shim suffix rule ──

@@ -347,7 +347,30 @@ func forkHealthFromAttempt(att *v1alpha1.Attempt) *wallHealth {
 			state = "ok"
 			h.Lock = "in step"
 			detail = append(detail, "lockstep ok: vendored "+l.VendoredTag+" ↔ fleet "+l.FleetImageTag)
+		case "fleet-behind":
+			// the line has cut a release the fleet's ImagePolicy has not
+			// consumed yet — TRANSIENT by nature (a weekly walk vs the policy's
+			// own cadence), and a permanently frozen pin is refused at MR time
+			// by k8-config's check-fork-lockstep.sh. NEUTRAL paint, with the
+			// direction spelled out: "behind" alone reads identical to lagging
+			// upstream, and the two have different remedies.
+			h.Lock = "fleet on an older release"
+			detail = append(detail, "vendored "+l.VendoredTag+", fleet still on "+l.FleetImageTag)
+			// NEUTRAL: no state bump. It is not the fork's fault and it
+			// clears without anyone doing anything.
+		case "fleet-ahead":
+			// the fleet consumes an identity this fork's line does NOT carry
+			// (a pin pointing at something this fork never released, or the
+			// line reset under it). The pin is wrong, so this is the loud
+			// case — what the old undirected "mismatch" mostly meant.
+			state = "fail"
+			h.Lock = "fleet ahead of the line"
+			detail = append(detail, "vendored "+l.VendoredTag+" vs fleet "+l.FleetImageTag)
 		case "mismatch":
+			// pre-split spelling: still RENDERED so records already stored
+			// on live attempts paint correctly; NO LONGER EMITTED (the emitter
+			// now reports fleet-ahead / fleet-behind, whose direction the
+			// remedy depends on).
 			state = "fail"
 			h.Lock = "lockstep MISMATCH"
 			detail = append(detail, "vendored "+l.VendoredTag+" vs fleet "+l.FleetImageTag)

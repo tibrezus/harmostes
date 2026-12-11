@@ -170,6 +170,11 @@ check "missing checksum line refuses" "no checksum line" "$out"
 rm -f "$FIX/log.txt"; : > "$FIX/EXISTS.txt"
 out="$(FAILPKG=@tibrezus/harmostes-darwin-arm64 run_pub)"
 check "platform failure reported" "failed to publish" "$out"
+# npm's OWN reason must be surfaced: EOTP (2FA-locked token), 403 (the
+# account does not own the scope) and ENOENT (coordinate shape) each need a
+# different operator action. Swallowing stderr makes every publish failure
+# an unrecoverable guess, so the arm is tested, not assumed.
+check "npm's reason is shown" "npm: 403" "$out"
 if [ ! -s "$FIX/log.txt" ] || ! grep -q "^@tibrezus/harmostes@9.9.9$" "$FIX/log.txt"; then
   ok "platform failure: main withheld"
 else

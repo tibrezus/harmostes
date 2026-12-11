@@ -116,9 +116,17 @@ publish() { # $1 package dir
     published+=("skip:$name@$ver")
     return 0
   fi
-  # npm publish takes no -C: run it inside the package dir.
-  if ! (cd "$dir" && "$NPM_BIN" publish ${PUBLISH_FLAG} >/dev/null 2>&1); then
+  # npm publish takes no -C: run it inside the package dir. The log lives in
+  # $OUT (not $dir, where a stray file could ride into the tarball) and is
+  # kept out of the trap's cleanup by being read BEFORE exit. npm's OWN reason
+  # is the actionable half of a failure (EOTP = 2FA-locked token, 403 = the
+  # account does not own the scope, ENOENT = coordinate shape) — discarding
+  # stderr turns every publish failure into an unrecoverable guess.
+  pub_log="$OUT/publish-$(basename "$dir").log"
+  if ! (cd "$dir" && "$NPM_BIN" publish ${PUBLISH_FLAG} >"$pub_log" 2>&1); then
     echo "::error::$name@$ver failed to publish — STOPPING: main package will NOT be published" >&2
+    echo "npm said:" >&2
+    sed -n '1,25p' "$pub_log" >&2
     exit 1
   fi
   published+=("published:$name@$ver")

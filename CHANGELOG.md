@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.12.10](https://github.com/tibrezus/harmostes/compare/v1.12.9...v1.12.10) (2026-12-11)
+
+
+### Bug Fixes
+
+* **release:** a failed npm publish must show npm's own reason ([#1054](https://github.com/tibrezus/harmostes/issues/1054)) ([6037eb0](https://github.com/tibrezus/harmostes/commit/6037eb0f454d745027a6e0811fda07b280129eaa)), closes [#1019](https://github.com/tibrezus/harmostes/issues/1019)
+
 ## [1.12.9](https://github.com/tibrezus/harmostes/compare/v1.12.8...v1.12.9) (2026-12-10)
 
 
